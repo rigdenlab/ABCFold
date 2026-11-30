@@ -80,6 +80,12 @@ class Esmfold2json:
                     if "ligand" in entry:
                         sequences.append(self.convert_ligand(entry["ligand"]))
 
+        if json_dict.get("bondedAtomPairs"):
+            logger.warning(
+                "ESMFold2 covalent bond mapping from AF3 bondedAtomPairs is not "
+                "yet supported; ignoring bondedAtomPairs"
+            )
+
         self.esmfold2_dict = {
             "name": self.name,
             "seeds": self.seeds,
@@ -123,6 +129,7 @@ class Esmfold2json:
         # DNAInput carries no alignment.
         if entity_type in ("protein", "rna"):
             unpaired_msa = seq_dict.get("unpairedMsa")
+            unpaired_msa_path = seq_dict.get("unpairedMsaPath")
             if unpaired_msa and self.__create_files:
                 random_string = "".join(random.choices(string.ascii_letters, k=5))
                 msa_dir = Path(self.working_dir) / random_string
@@ -131,6 +138,16 @@ class Esmfold2json:
                 self.msa_to_file(unpaired_msa, msa_out)
                 chain["msa_path"] = msa_out.resolve().as_posix()
                 self.uses_msa = True
+            elif unpaired_msa_path:
+                chain["msa_path"] = Path(unpaired_msa_path).resolve().as_posix()
+                self.uses_msa = True
+
+        if entity_type == "protein" and seq_dict.get("templates"):
+            logger.warning(
+                "ESMFold2 does not support structural templates; ignoring "
+                "templates for chain(s) %s",
+                chain_ids,
+            )
 
         return chain
 

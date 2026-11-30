@@ -73,6 +73,12 @@ class Rosettafoldjson:
             if key == "sequences":
                 for entry in value:
                     if "protein" in entry:
+                        if entry["protein"].get("templates"):
+                            logger.warning(
+                                "RoseTTAFold3 does not support structural "
+                                "templates; ignoring templates for chain(s) %s",
+                                entry["protein"].get("id", []),
+                            )
                         for chain_id in entry["protein"].get("id", []):
                             chain_entry = self.convert_component(entry["protein"],
                                                                  chain_id)
@@ -91,6 +97,12 @@ class Rosettafoldjson:
                         for chain_id in entry["ligand"].get("id", []):
                             chain_entry = self.convert_ligand(entry["ligand"])
                             rosettafold_sequences.append(chain_entry)
+
+        if json_dict.get("bondedAtomPairs"):
+            logger.warning(
+                "RoseTTAFold3 does not support AF3 bondedAtomPairs in ABCFold; "
+                "ignoring bondedAtomPairs"
+            )
 
         self.rosettafold_dict = {
             "name": self.name,

@@ -272,3 +272,150 @@ def test_extra_backend_outputs_pae_and_html(test_data):
         assert len(plot_map) == 4
         for html_file in plot_map.values():
             assert Path(html_file).exists()
+
+
+def test_af3_to_opendde_templates_and_covalent_bonds(test_data):
+    from abcfold.opendde.af3_to_opendde import OpenDDEjson
+    from abcfold.opendde.run_opendde import generate_opendde_command
+
+    src_cif = (
+        Path(test_data.test_alphafold3_6BJ9_) / "seed-1_sample-0/model.cif"
+    ).read_text()
+    af3_dict = {
+        "name": "cov_tmpl",
+        "modelSeeds": [1],
+        "sequences": [
+            {
+                "protein": {
+                    "id": ["A", "B"],
+                    "sequence": "ACDEFGHIK",
+                    "templates": [
+                        {
+                            "mmcif": src_cif,
+                            "queryIndices": [0, 1, 2, 3, 4],
+                            "templateIndices": [0, 1, 2, 3, 4],
+                        }
+                    ],
+                }
+            },
+            {
+                "ligand": {
+                    "id": ["C", "D"],
+                    "ccdCodes": ["ATP"],
+                }
+            },
+            {
+                "rna": {
+                    "id": ["E"],
+                    "sequence": "AUGC",
+                    "unpairedMsa": ">q\nAUGC\n",
+                }
+            },
+        ],
+        "bondedAtomPairs": [
+            [["A", 2, "SG"], ["C", 1, "C1"]],
+            [["B", 2, "SG"], ["D", 1, "C1"]],
+        ],
+    }
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        conv = OpenDDEjson(tmp_dir)
+        result = conv.json_to_json(af3_dict)
+
+        assert conv.uses_templates is True
+        assert conv.uses_rna_msa is True
+        assert conv.template_mmcif_dir is not None
+        assert list(conv.template_mmcif_dir.glob("*.cif"))
+        tmpl_path = result["sequences"][0]["proteinChain"]["templatesPath"]
+        assert Path(tmpl_path).exists()
+
+        assert result["covalent_bonds"] == [
+            {
+                "entity1": 1,
+                "copy1": 1,
+                "position1": 2,
+                "atom1": "SG",
+                "entity2": 2,
+                "copy2": 1,
+                "position2": 1,
+                "atom2": "C1",
+            },
+            {
+                "entity1": 1,
+                "copy1": 2,
+                "position1": 2,
+                "atom1": "SG",
+                "entity2": 2,
+                "copy2": 2,
+                "position2": 1,
+                "atom2": "C1",
+            },
+        ]
+
+        cmd = generate_opendde_command(
+            Path(tmp_dir) / "in.json",
+            Path(tmp_dir) / "out",
+            {"opendde_model": "opendde_v1"},
+            use_msa=False,
+            use_template=conv.uses_templates,
+            use_rna_msa=conv.uses_rna_msa,
+        )
+        assert cmd[cmd.index("--use_template") + 1] == "true"
+        assert cmd[cmd.index("--use_rna_msa") + 1] == "true"
+
+
+def test_intellifold_preserves_templates_and_bonded_pairs(test_data):
+    from abcfold.intellifold.af3_to_intellifold import Intellifoldjson
+
+    templates = [
+        {
+            "mmcif": "data_t\n#",
+            "queryIndices": [0, 1],
+            "templateIndices": [0, 1],
+        }
+    ]
+    af3_dict = {
+        "name": "if_test",
+        "modelSeeds": [1],
+        "sequences": [
+            {
+                "protein": {
+                    "id": ["A"],
+                    "sequence": "ACDEF",
+                    "templates": templates,
+                }
+            },
+            {"ligand": {"id": ["B"], "ccdCodes": ["HEM"]}},
+        ],
+        "bondedAtomPairs": [[["A", 2, "SG"], ["B", 1, "FE"]]],
+    }
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        result = Intellifoldjson(tmp_dir, create_files=False).json_to_json(af3_dict)
+        assert result["sequences"][0]["protein"]["templates"] == templates
+        assert result["bondedAtomPairs"] == af3_dict["bondedAtomPairs"]
+
+
+def test_esmfold2_warns_on_templates_and_bonded_pairs(test_data, caplog):
+    from abcfold.esmfold2.af3_to_esmfold2 import Esmfold2json
+
+    af3_dict = {
+        "name": "ef_warn",
+        "modelSeeds": [1],
+        "sequences": [
+            {
+                "protein": {
+                    "id": ["A"],
+                    "sequence": "ACDEF",
+                    "templates": [{"mmcif": "data_t\n#"}],
+                }
+            },
+            {"ligand": {"id": ["B"], "ccdCodes": ["HEM"]}},
+        ],
+        "bondedAtomPairs": [[["A", 2, "SG"], ["B", 1, "FE"]]],
+    }
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        with caplog.at_level("WARNING", logger="logger"):
+            Esmfold2json(tmp_dir, create_files=False).json_to_json(af3_dict)
+        messages = " ".join(r.getMessage() for r in caplog.records)
+        assert "does not support structural templates" in messages
+        assert "bondedAtomPairs" in messages

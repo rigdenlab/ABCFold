@@ -1,13 +1,77 @@
+import json
 import logging
+import os
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Union
+from typing import Dict, Optional, Union
 
 from abcfold.opendde.af3_to_opendde import OpenDDEjson
 from abcfold.opendde.check_install import ensure_opendde_env
 
 logger = logging.getLogger("logger")
+
+
+def _default_opendde_root() -> Path:
+    env_root = os.environ.get("OPENDDE_ROOT_DIR")
+    if env_root:
+        return Path(env_root)
+    cache_home = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(cache_home) / "opendde"
+
+
+def _prepare_opendde_template_overlay(
+    working_dir: Path,
+    template_mmcif_dir: Path,
+    release_dates: Dict[str, Dict[str, str]],
+) -> Path:
+    """
+    Build an isolated ``OPENDDE_ROOT_DIR`` overlay that symlinks persistent
+    checkpoint/common assets from the user's real OpenDDE cache while pointing
+    ``search_database/mmcif`` at ABCFold's staged template mmCIFs and merging
+    custom template release dates into ``common/release_date_cache.json``.
+    """
+    real_root = _default_opendde_root()
+    (real_root / "checkpoint").mkdir(parents=True, exist_ok=True)
+    (real_root / "common").mkdir(parents=True, exist_ok=True)
+
+    overlay = working_dir / "opendde_root"
+    overlay.mkdir(parents=True, exist_ok=True)
+
+    ckpt_link = overlay / "checkpoint"
+    if not ckpt_link.exists():
+        ckpt_link.symlink_to(real_root / "checkpoint")
+
+    common_dir = overlay / "common"
+    common_dir.mkdir(parents=True, exist_ok=True)
+    for item in (real_root / "common").iterdir():
+        if item.name == "release_date_cache.json":
+            continue
+        dest = common_dir / item.name
+        if not dest.exists():
+            dest.symlink_to(item)
+
+    merged_dates: Dict[str, Dict[str, str]] = {}
+    real_dates_file = real_root / "common" / "release_date_cache.json"
+    if real_dates_file.exists():
+        try:
+            merged_dates.update(json.loads(real_dates_file.read_text()))
+        except Exception:  # noqa: BLE001
+            pass
+    merged_dates.update(release_dates)
+    (common_dir / "release_date_cache.json").write_text(json.dumps(merged_dates))
+
+    obs_file = common_dir / "obsolete_to_successor.json"
+    if not obs_file.exists():
+        obs_file.write_text("{}")
+
+    search_db = overlay / "search_database"
+    search_db.mkdir(parents=True, exist_ok=True)
+    mmcif_link = search_db / "mmcif"
+    if not mmcif_link.exists():
+        mmcif_link.symlink_to(template_mmcif_dir.resolve())
+
+    return overlay
 
 
 def run_opendde(
@@ -55,6 +119,19 @@ def run_opendde(
         out_file = working_dir.joinpath(f"{input_json.stem}_opendde.json")
         opendde_json.write_json(out_file)
 
+        run_env: Optional[dict] = None
+        if (
+            not test
+            and opendde_json.uses_templates
+            and opendde_json.template_mmcif_dir is not None
+        ):
+            overlay_root = _prepare_opendde_template_overlay(
+                working_dir,
+                opendde_json.template_mmcif_dir,
+                opendde_json.release_dates,
+            )
+            run_env = {**os.environ, "OPENDDE_ROOT_DIR": str(overlay_root)}
+
         opendde_out_dir = output_dir / "opendde_results"
         logger.info("Running OpenDDE using seeds: %s", opendde_json.seeds)
         cmd = (
@@ -65,13 +142,15 @@ def run_opendde(
                 number_of_models,
                 opendde_json.seeds,
                 use_msa=opendde_json.uses_msa,
+                use_template=opendde_json.uses_templates,
+                use_rna_msa=opendde_json.uses_rna_msa,
             )
             if not test
             else generate_opendde_test_command()
         )
 
         try:
-            env.run(cmd)
+            env.run(cmd, env=run_env)
         except subprocess.CalledProcessError as e:
             stderr = e.stderr or ""
             if stderr:
@@ -99,6 +178,8 @@ def generate_opendde_command(
     number_of_models: int = 5,
     seeds: Union[list, None] = None,
     use_msa: bool = False,
+    use_template: bool = False,
+    use_rna_msa: bool = False,
 ) -> list:
     """
     Generate the OpenDDE command
@@ -110,6 +191,8 @@ def generate_opendde_command(
         number_of_models (int): Number of samples to generate per seed
         seeds (list): Random seeds to use for the OpenDDE run
         use_msa (bool): If True, the converted input carries MSA paths
+        use_template (bool): If True, the converted input carries template paths
+        use_rna_msa (bool): If True, the converted input carries RNA MSA paths
 
     Returns:
         list: The OpenDDE command
@@ -135,9 +218,9 @@ def generate_opendde_command(
         "--use_msa",
         "true" if use_msa else "false",
         "--use_template",
-        "false",
+        "true" if use_template else "false",
         "--use_rna_msa",
-        "false",
+        "true" if use_rna_msa else "false",
     ]
 
     return cmd
