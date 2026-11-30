@@ -7,7 +7,6 @@ from typing import Any, Dict, List, Union
 import numpy as np
 import pandas as pd
 from Bio.Align import PairwiseAligner
-from Bio.PDB.Polypeptide import is_aa
 
 from abcfold.output.file_handlers import CifFile
 
@@ -296,9 +295,7 @@ class Af3Pae:
             ]
         )
 
-        pae_matrix = cls._collapse_ptm_pae(
-            np.asarray(scores["token_pair_pae"]), cif_file, len(token_chain_ids)
-        )
+        pae_matrix = np.asarray(scores["token_pair_pae"])
         af3_scores["pae"] = pae_matrix.tolist()
         af3_scores["atom_chain_ids"] = atom_chain_ids
         af3_scores["atom_plddts"] = atom_plddts
@@ -364,9 +361,7 @@ class Af3Pae:
             ]
         )
 
-        pae_matrix = cls._collapse_ptm_pae(
-            np.asarray(scores["pae"]), cif_file, len(token_chain_ids)
-        )
+        pae_matrix = np.asarray(scores["pae"])
         af3_scores["pae"] = pae_matrix.tolist()
         af3_scores["atom_chain_ids"] = atom_chain_ids
         af3_scores["atom_plddts"] = atom_plddts
@@ -375,63 +370,6 @@ class Af3Pae:
         af3_scores["token_res_ids"] = token_res_ids
 
         return cls(af3_scores)
-
-    @staticmethod
-    def _collapse_ptm_pae(
-        pae_matrix: np.ndarray, cif_file: CifFile, expected_len: int
-    ) -> np.ndarray:
-        """
-        Collapse atom-tokenized PTM entries in a PAE matrix to residue-level
-        means when a predictor emits one token per heavy atom for modified
-        polymer residues.
-
-        Args:
-            pae_matrix (np.ndarray): Square PAE matrix
-            cif_file (CifFile): Corresponding structure file
-            expected_len (int): Expected token count matching token_chain_ids
-
-        Returns:
-            np.ndarray: Residue-level PAE matrix of shape
-            (expected_len, expected_len), or the original matrix if it already
-            matches expected_len or cannot be mapped unambiguously
-        """
-        if (
-            pae_matrix.ndim != 2
-            or pae_matrix.shape[0] != pae_matrix.shape[1]
-            or pae_matrix.shape[0] == expected_len
-        ):
-            return pae_matrix
-
-        standard_nuc = {"A", "C", "G", "U", "DA", "DC", "DG", "DT"}
-        groups = []
-        idx = 0
-        for chain in cif_file.get_chains():
-            is_lig = cif_file.check_ligand(chain)
-            for res in chain.get_residues():
-                n_atoms = len(list(res.get_atoms()))
-                if is_lig:
-                    for _ in range(n_atoms):
-                        groups.append((idx, idx + 1))
-                        idx += 1
-                elif (
-                    not is_aa(res, standard=True)
-                    and res.get_resname().strip() not in standard_nuc
-                ):
-                    groups.append((idx, idx + n_atoms))
-                    idx += n_atoms
-                else:
-                    groups.append((idx, idx + 1))
-                    idx += 1
-
-        if idx != pae_matrix.shape[0] or len(groups) != expected_len:
-            return pae_matrix
-
-        row_collapsed = np.vstack(
-            [pae_matrix[s:e].mean(axis=0) for s, e in groups]
-        )
-        return np.column_stack(
-            [row_collapsed[:, s:e].mean(axis=1) for s, e in groups]
-        )
 
     @classmethod
     def from_matrix(cls, pae_matrix: np.ndarray, cif_file: CifFile):

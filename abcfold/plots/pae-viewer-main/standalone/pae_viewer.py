@@ -26,6 +26,53 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
+_NGL_REQUIRED_STRUCT_CONN_COLS = (
+    "_struct_conn.ptnr1_symmetry",
+    "_struct_conn.ptnr2_symmetry",
+    "_struct_conn.ptnr1_auth_seq_id",
+    "_struct_conn.ptnr2_auth_seq_id",
+    "_struct_conn.pdbx_ptnr1_label_alt_id",
+    "_struct_conn.pdbx_ptnr2_label_alt_id",
+)
+
+
+def _sanitize_cif_for_ngl(content: str) -> str:
+    """
+    Strip ``_struct_conn`` loops missing columns that NGL's mmCIF parser
+    indexes unconditionally (e.g. ``ptnr1_symmetry``), which otherwise raises
+    a ``TypeError`` when loading structures from predictors like OpenDDE.
+    """
+    if "_struct_conn." not in content:
+        return content
+
+    lines = content.splitlines(keepends=True)
+    out: list[str] = []
+    i = 0
+    n = len(lines)
+    while i < n:
+        if (
+            lines[i].strip() == "loop_"
+            and i + 1 < n
+            and lines[i + 1].lstrip().startswith("_struct_conn.")
+        ):
+            j = i + 1
+            cols: set[str] = set()
+            while j < n and lines[j].lstrip().startswith("_struct_conn."):
+                cols.add(lines[j].strip())
+                j += 1
+            while j < n:
+                stripped = lines[j].strip()
+                if stripped.startswith(("#", "loop_", "data_", "_")):
+                    break
+                j += 1
+            if all(col in cols for col in _NGL_REQUIRED_STRUCT_CONN_COLS):
+                out.extend(lines[i:j])
+            i = j
+        else:
+            out.append(lines[i])
+            i += 1
+    return "".join(out)
+
 
 def resolved_path(value: str) -> Path:
     path = Path(value).resolve()
@@ -64,10 +111,13 @@ def get_session_data(
     scores_path: Optional[Path] = None,
     crosslinks_path: Optional[Path] = None,
 ) -> dict[str, Any]:
+    structure_content = structure_path.read_text()
+    if structure_path.suffix.lower() in {".cif", ".mmcif"}:
+        structure_content = _sanitize_cif_for_ngl(structure_content)
     data = {
         "structureFile": {
             "name": structure_path.name,
-            "content": structure_path.read_text(),
+            "content": structure_content,
         },
         "chainLabels": chain_labels,
     }
