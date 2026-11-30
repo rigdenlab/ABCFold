@@ -15,3 +15,13 @@ class Esmfold2Output(SeedSampleOutput):
     label = "esmfold2"
     sample_token = "_sample-"
     plddt_is_fraction = True
+
+    def seed_for(self, output_dir, pathway):
+        # Runner writes esmfold2_results/esmfold2_results_seed-<seed>/..., so
+        # extract the seed from the path parts rather than output_dir.name.
+        for part in pathway.parts[::-1]:
+            if "_seed-" in part:
+                return part.split("_seed-")[-1].split("_")[0]
+            if part.startswith("seed-"):
+                return part.split("_")[0].replace("seed-", "")
+        return super().seed_for(output_dir, pathway)

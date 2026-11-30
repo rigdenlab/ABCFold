@@ -1,22 +1,18 @@
 import logging
+import tempfile
+from pathlib import Path
 
 from abcfold.backend_envs import MicromambaEnv
 
 logger = logging.getLogger("logger")
 
+INTELLIFOLD_REPO_URL = "https://github.com/IntelliGen-AI/IntelliFold.git"
+
 
 def ensure_intellifold_env(config: dict) -> MicromambaEnv:
     """
     Make sure the isolated IntelliFold environment exists and holds the pinned
-    version.
-
-    The ``intellifold`` wheel is a thin wrapper around a vendored AlphaFold 3
-    JAX engine. The engine itself is not on PyPI: it is built from the
-    IntelliFold checkout with ``pip install ./third_party/alphafold3 &&
-    build_data``. If the engine is missing the CLI exits with
-    "the AlphaFold 3 JAX engine (module 'alphafold3') is not installed", so
-    that case is reported with the build instructions rather than silently
-    failing mid-run.
+    version, including the vendored AlphaFold 3 JAX engine.
 
     Args:
         config (dict): Configuration dictionary
@@ -52,15 +48,38 @@ def ensure_intellifold_env(config: dict) -> MicromambaEnv:
         logger.info("IntelliFold is already up-to-date (%s)", INTELLIFOLD_ENV)
 
     if env.get_installed_version("alphafold3") is None:
-        raise RuntimeError(
-            "IntelliFold needs the vendored AlphaFold 3 JAX engine, which is "
-            "not distributed on PyPI. Build it into the "
-            f"{INTELLIFOLD_ENV} environment with:\n"
-            "  git clone https://github.com/IntelliGen-AI/IntelliFold\n"
-            "  cd IntelliFold\n"
-            "  pip install ./third_party/alphafold3 && build_data\n"
-            "Building the engine needs a C++ toolchain (cmake/ninja/compiler) "
-            "and CUDA, and pulls jax[cuda12]==0.9.1."
+        logger.info(
+            "Building IntelliFold's vendored AlphaFold 3 JAX engine into %s "
+            "(this may take a few minutes)...",
+            INTELLIFOLD_ENV,
         )
+        try:
+            env.conda_install(
+                ["cmake", "ninja", "cxx-compiler", "git"],
+                channels=["conda-forge"],
+            )
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                clone_dir = Path(tmp_dir) / "IntelliFold"
+                env.run([
+                    "git",
+                    "clone",
+                    "--depth",
+                    "1",
+                    INTELLIFOLD_REPO_URL,
+                    str(clone_dir),
+                ])
+                env.pip_install([
+                    str(clone_dir / "third_party" / "alphafold3")
+                ])
+                env.run(["build_data"])
+        except Exception as exc:
+            raise RuntimeError(
+                "Failed to automatically build IntelliFold's vendored "
+                f"AlphaFold 3 JAX engine ({exc}). You can build it manually "
+                f"into {INTELLIFOLD_ENV} with:\n"
+                f"  git clone {INTELLIFOLD_REPO_URL}\n"
+                "  cd IntelliFold\n"
+                "  pip install ./third_party/alphafold3 && build_data"
+            ) from exc
 
     return env

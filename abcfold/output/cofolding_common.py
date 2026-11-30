@@ -79,11 +79,19 @@ class SeedSampleOutput:
             for seed in self.seeds
         }
         self.scores_files = {
-            seed: [value["score"] for value in self.output[seed].values()]
+            seed: [
+                value["score"]
+                for value in self.output[seed].values()
+                if "score" in value
+            ]
             for seed in self.seeds
         }
         self.pae_files = {
-            seed: [value["pae"] for value in self.output[seed].values()]
+            seed: [
+                value["pae"]
+                for value in self.output[seed].values()
+                if "pae" in value
+            ]
             for seed in self.seeds
         }
         self.pae_to_af3()
@@ -165,29 +173,40 @@ class SeedSampleOutput:
         Returns:
             None
         """
-        new_pae_files: dict[str, list[ConfidenceJsonFile]] = {}
+        converted: dict[str, dict[int, dict]] = {}
         for seed in self.seeds:
-            for pae_file, cif_file in zip(self.pae_files[seed], self.cif_files[seed]):
+            seed_entries: dict[int, dict] = {}
+            for model_number, entry in self.output[seed].items():
+                cif_file = entry.get("cif")
+                pae_file = entry.get("pae")
+                score_file = entry.get("score")
+                if cif_file is None or pae_file is None or score_file is None:
+                    logger.warning(
+                        "Incomplete output files for %s seed %s sample %s",
+                        self.label,
+                        seed,
+                        model_number,
+                    )
+                    continue
                 matrix = self.pae_data(pae_file.data)
                 if matrix is None:
                     logger.warning(
-                        "No PAE data found for %s seed %s", self.label, seed
+                        "No PAE data found for %s seed %s sample %s",
+                        self.label,
+                        seed,
+                        model_number,
                     )
                     continue
                 pae = Af3Pae.from_rosettafold3({"pae": matrix}, cif_file)
-                out_name = pae_file.pathway
+                out_name = pae_file.pathway.with_name(
+                    f"{pae_file.pathway.stem}_af3_pae.json"
+                )
                 pae.to_file(out_name)
-                new_pae_files.setdefault(seed, []).append(ConfidenceJsonFile(out_name))
-
-        self.output = {
-            seed: {
-                i: {
+                seed_entries[model_number] = {
                     "cif": cif_file,
-                    "af3_pae": new_pae_files[seed][i],
-                    "scores": self.output[seed][i]["score"],
+                    "af3_pae": ConfidenceJsonFile(out_name),
+                    "scores": score_file,
                 }
-                for i, cif_file in enumerate(self.cif_files[seed])
-                if seed in new_pae_files and i < len(new_pae_files[seed])
-            }
-            for seed in self.seeds
-        }
+            converted[seed] = seed_entries
+
+        self.output = converted

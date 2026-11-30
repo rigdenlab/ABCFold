@@ -9,21 +9,21 @@ import tempfile
 import webbrowser
 from pathlib import Path
 from textwrap import dedent
-from typing import Any, Dict, List, Union
+from typing import Any, Dict, List, Tuple, Union
 
 from abcfold.alphafold3.run_alphafold3 import run_alphafold3
 from abcfold.argparse_utils import (alphafold_argparse_util,
                                     boltz_argparse_util, chai_argparse_util,
                                     custom_template_argpase_util,
+                                    esmfold2_argparse_util,
+                                    intellifold_argparse_util,
                                     main_argpase_util, mmseqs2_argparse_util,
+                                    opendde_argparse_util,
                                     openfold_argparse_util,
                                     prediction_argparse_util,
                                     protenix_argparse_util,
                                     raise_argument_errors,
                                     rosettafold_argparse_util,
-                                    intellifold_argparse_util,
-                                    opendde_argparse_util,
-                                    esmfold2_argparse_util,
                                     visuals_argparse_util)
 from abcfold.html.html_utils import (PORT, NoCacheHTTPRequestHandler,
                                      get_all_cif_files, get_model_data,
@@ -33,13 +33,13 @@ from abcfold.html.html_utils import (PORT, NoCacheHTTPRequestHandler,
 from abcfold.output.alphafold3 import AlphafoldOutput
 from abcfold.output.boltz import BoltzOutput
 from abcfold.output.chai import ChaiOutput
+from abcfold.output.esmfold2 import Esmfold2Output
 from abcfold.output.file_handlers import superpose_models
+from abcfold.output.intellifold import IntellifoldOutput
+from abcfold.output.opendde import OpenDDEOutput
 from abcfold.output.openfold3 import OpenfoldOutput
 from abcfold.output.protenix import ProtenixOutput
 from abcfold.output.rosettafold3 import RosettafoldOutput
-from abcfold.output.intellifold import IntellifoldOutput
-from abcfold.output.opendde import OpenDDEOutput
-from abcfold.output.esmfold2 import Esmfold2Output
 from abcfold.output.utils import (get_gap_indicies, insert_none_by_minus_one,
                                   make_dummy_m8_file, verify_config_file)
 from abcfold.scripts.abc_script_utils import (check_input_json,
@@ -56,7 +56,8 @@ PLOTS_DIR = ".plots"
 
 ModelOutput = Union[
     AlphafoldOutput, BoltzOutput, ChaiOutput,
-    ProtenixOutput, OpenfoldOutput, RosettafoldOutput
+    ProtenixOutput, OpenfoldOutput, RosettafoldOutput,
+    IntellifoldOutput, OpenDDEOutput, Esmfold2Output,
 ]
 
 
@@ -422,6 +423,7 @@ def run(args, config, defaults, config_file):
         indicies = get_gap_indicies(*cif_models)
         index_counter = 0
 
+        ligand_chain = getattr(args, "ligand_chain", None)
         affinity_scores: Dict[str, Dict[str, Any]] = {}
         if getattr(args, "ligand_smiles", None) or getattr(
             args, "ligand_ccd", None
@@ -437,7 +439,7 @@ def run(args, config, defaults, config_file):
                 args.output_dir,
                 smiles=args.ligand_smiles,
                 ccd=args.ligand_ccd,
-                ligand_chain=getattr(args, "ligand_chain", None),
+                ligand_chain=ligand_chain,
                 msa=affinity_msa,
             )
 
@@ -467,6 +469,7 @@ def run(args, config, defaults, config_file):
                             score_file,
                             args.output_dir,
                             affinity_scores=affinity_scores,
+                            ligand_chain=ligand_chain,
                         )
                         alphafold_models["models"].append(model_data)
 
@@ -495,6 +498,7 @@ def run(args, config, defaults, config_file):
                             score_file,
                             args.output_dir,
                             affinity_scores=affinity_scores,
+                            ligand_chain=ligand_chain,
                         )
                         boltz_models["models"].append(model_data)
 
@@ -524,6 +528,7 @@ def run(args, config, defaults, config_file):
                                 score_file,
                                 args.output_dir,
                                 affinity_scores=affinity_scores,
+                                ligand_chain=ligand_chain,
                             )
                             chai_models["models"].append(model_data)
 
@@ -553,6 +558,7 @@ def run(args, config, defaults, config_file):
                                 score_file,
                                 args.output_dir,
                                 affinity_scores=affinity_scores,
+                                ligand_chain=ligand_chain,
                             )
                             openfold_models["models"].append(model_data)
 
@@ -582,6 +588,7 @@ def run(args, config, defaults, config_file):
                                 score_file,
                                 args.output_dir,
                                 affinity_scores=affinity_scores,
+                                ligand_chain=ligand_chain,
                             )
                             protenix_models["models"].append(model_data)
 
@@ -611,13 +618,14 @@ def run(args, config, defaults, config_file):
                                 score_file,
                                 args.output_dir,
                                 affinity_scores=affinity_scores,
+                                ligand_chain=ligand_chain,
                             )
                             rosettafold_models["models"].append(model_data)
 
         # Backends added after RosettaFold3 all expose the same seed/sample
         # output shape, so they are collected in one pass.
         extra_models: Dict[str, List[Dict[str, Any]]] = {"models": []}
-        extra_runs = []
+        extra_runs: List[Tuple[ModelOutput, str]] = []
         if args.intellifold and intellifold_success:
             extra_runs.append((io_, "IntelliFold"))
         if args.opendde and opendde_success:

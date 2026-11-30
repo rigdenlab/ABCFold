@@ -187,3 +187,88 @@ def test_af3_to_esmfold2_msa(test_data):
         msa_path = Path(data["sequences"][0]["msa_path"])
         assert msa_path.exists()
         assert msa_path.read_text().startswith(">")
+
+
+def test_extra_backend_outputs_pae_and_html(test_data):
+    import shutil
+
+    from abcfold.html.html_utils import get_all_cif_files
+    from abcfold.output.esmfold2 import Esmfold2Output
+    from abcfold.output.intellifold import IntellifoldOutput
+    from abcfold.output.opendde import OpenDDEOutput
+    from abcfold.plots.pae_plot import create_pae_plots
+
+    # Reuse the existing 6BJ9 AF3 fixture CIF + PAE matrix
+    src_cif = Path(test_data.test_alphafold3_6BJ9_) / "seed-1_sample-0/model.cif"
+    src_pae = Path(test_data.test_alphafold3_6BJ9_) / "seed-1_sample-0/confidences.json"
+    src_summary = (
+        Path(test_data.test_alphafold3_6BJ9_)
+        / "seed-1_sample-0/summary_confidences.json"
+    )
+    input_params = json.loads(
+        (Path(test_data.test_alphafold3_6BJ9_) / "6bj9_data.json").read_text()
+    )
+    pae_matrix = json.loads(src_pae.read_text())["pae"]
+    summary_data = json.loads(src_summary.read_text())
+
+    with tempfile.TemporaryDirectory() as tmp_str:
+        tmp = Path(tmp_str)
+
+        # 1. IntelliFold layout: intellifold_results/6BJ9/seed-42_sample-0/
+        if_dir = tmp / "intellifold_results" / "6BJ9" / "seed-42_sample-0"
+        if_dir.mkdir(parents=True)
+        shutil.copyfile(src_cif, if_dir / "6BJ9_seed-42_sample-0_model.cif")
+        (if_dir / "6BJ9_seed-42_sample-0_summary_confidences.json").write_text(
+            json.dumps(summary_data)
+        )
+        (if_dir / "6BJ9_seed-42_sample-0_confidences.json").write_text(
+            json.dumps({"pae": pae_matrix})
+        )
+        io_out = IntellifoldOutput([tmp / "intellifold_results"], input_params, "6BJ9")
+        assert io_out.seeds == ["42"]
+        assert len(io_out.af3_pae_files["42"]) == 1
+        assert "pae" in io_out.af3_pae_files["42"][0].data
+
+        # 2. OpenDDE layout: opendde_results/6BJ9/seed_7/predictions/ (token_pair_pae)
+        od_dir = tmp / "opendde_results" / "6BJ9" / "seed_7" / "predictions"
+        od_dir.mkdir(parents=True)
+        shutil.copyfile(src_cif, od_dir / "6BJ9_sample_0.cif")
+        (od_dir / "6BJ9_summary_confidence_sample_0.json").write_text(
+            json.dumps(summary_data)
+        )
+        (od_dir / "6BJ9_full_data_sample_0.json").write_text(
+            json.dumps({"token_pair_pae": pae_matrix})
+        )
+        od_out = OpenDDEOutput([tmp / "opendde_results"], input_params, "6BJ9")
+        assert od_out.seeds == ["7"]
+        assert len(od_out.af3_pae_files["7"]) == 1
+        assert "pae" in od_out.af3_pae_files["7"][0].data
+
+        # 3. ESMFold2 layout: esmfold2_results/esmfold2_results_seed-{1,2}/
+        for s in ("1", "2"):
+            ef_dir = tmp / "esmfold2_results" / f"esmfold2_results_seed-{s}"
+            ef_dir.mkdir(parents=True)
+            shutil.copyfile(src_cif, ef_dir / f"6BJ9_seed-{s}_sample-0_model.cif")
+            (ef_dir / f"6BJ9_seed-{s}_sample-0_summary_confidences.json").write_text(
+                json.dumps(summary_data)
+            )
+            (ef_dir / f"6BJ9_seed-{s}_sample-0_confidences.json").write_text(
+                json.dumps({"pae": pae_matrix})
+            )
+        ef_out = Esmfold2Output([tmp / "esmfold2_results"], input_params, "6BJ9")
+        assert sorted(ef_out.seeds) == ["1", "2"]
+        assert len(ef_out.af3_pae_files["1"]) == 1
+        assert len(ef_out.af3_pae_files["2"]) == 1
+
+        # 4. get_all_cif_files + create_pae_plots handle all three backends
+        outputs = [io_out, od_out, ef_out]
+        cif_dict = get_all_cif_files(outputs)
+        assert set(cif_dict.keys()) == {"IntelliFold", "OpenDDE", "ESMFold2"}
+        assert len(cif_dict["ESMFold2"]) == 2
+
+        plots_dir = tmp / ".plots"
+        plots_dir.mkdir()
+        plot_map = create_pae_plots(outputs, plots_dir)
+        assert len(plot_map) == 4
+        for html_file in plot_map.values():
+            assert Path(html_file).exists()

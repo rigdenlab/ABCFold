@@ -12,7 +12,10 @@ import pandas as pd
 from abcfold.output.alphafold3 import AlphafoldOutput
 from abcfold.output.boltz import BoltzOutput
 from abcfold.output.chai import ChaiOutput
+from abcfold.output.esmfold2 import Esmfold2Output
 from abcfold.output.file_handlers import CifFile
+from abcfold.output.intellifold import IntellifoldOutput
+from abcfold.output.opendde import OpenDDEOutput
 from abcfold.output.openfold3 import OpenfoldOutput
 from abcfold.output.protenix import ProtenixOutput
 from abcfold.output.rosettafold3 import RosettafoldOutput
@@ -26,6 +29,9 @@ CSSPATHS = {
     "O": "paeViewerStandaloneLayoutOpenfold.css",
     "P": "paeViewerStandaloneLayoutProtenix.css",
     "R": "paeViewerStandaloneLayoutRosetta.css",
+    "I": "paeViewerStandaloneLayoutIntellifold.css",
+    "D": "paeViewerStandaloneLayoutOpendde.css",
+    "E": "paeViewerStandaloneLayoutEsmfold2.css",
 }
 
 PAEVIEWER = Path(__file__).parent.joinpath(
@@ -227,6 +233,50 @@ def create_pae_plots(
             template_files.append(template_file)
             cmd = get_template_run_script(
                 "ABCFold - AlphaFold-3 Output",
+                css_path,
+                template_file,
+                output_dir.joinpath(".pae_viewer"),
+            )
+            run_script(cmd)
+
+            for seed in output.seeds:
+                run_scripts.extend(
+                    prepare_scripts(
+                        output.cif_files[seed],
+                        output.af3_pae_files[seed],
+                        plots_dir,
+                        pathway_plot,
+                        template_file,
+                        True,
+                    )
+                )
+
+            continue
+
+        elif isinstance(output, (IntellifoldOutput, OpenDDEOutput, Esmfold2Output)):
+            if isinstance(output, IntellifoldOutput):
+                css_key, title, tpl_name = (
+                    "I",
+                    "ABCFold - IntelliFold Output",
+                    "intellifold_template.html",
+                )
+            elif isinstance(output, OpenDDEOutput):
+                css_key, title, tpl_name = (
+                    "D",
+                    "ABCFold - OpenDDE Output",
+                    "opendde_template.html",
+                )
+            else:
+                css_key, title, tpl_name = (
+                    "E",
+                    "ABCFold - ESMFold2 Output",
+                    "esmfold2_template.html",
+                )
+            css_path = CSSPATHS[css_key]
+            template_file = plots_dir.joinpath(tpl_name)
+            template_files.append(template_file)
+            cmd = get_template_run_script(
+                title,
                 css_path,
                 template_file,
                 output_dir.joinpath(".pae_viewer"),
