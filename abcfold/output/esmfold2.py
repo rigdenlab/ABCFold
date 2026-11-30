@@ -8,13 +8,13 @@ class Esmfold2Output(SeedSampleOutput):
     ESMFold2 returns results in memory, so abcfold's runner writes them as
     ``esmfold2_results_seed-<seed>/<job>_seed-<seed>_sample-<n>_model.cif``
     alongside ``*_summary_confidences.json`` and ``*_confidences.json``.
-    Per-token pLDDT is stored in the B-factor column on a 0-1 scale.
+    Per-atom pLDDT is stored in the B-factor column on a 0-100 scale.
     """
 
     results_prefix = "esmfold2_results"
     label = "esmfold2"
     sample_token = "_sample-"
-    plddt_is_fraction = True
+    plddt_is_fraction = False
 
     def seed_for(self, output_dir, pathway):
         # Runner writes esmfold2_results/esmfold2_results_seed-<seed>/..., so
