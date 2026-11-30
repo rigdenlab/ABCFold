@@ -55,7 +55,15 @@ def ensure_intellifold_env(config: dict) -> MicromambaEnv:
         )
         try:
             env.conda_install(
-                ["cmake", "ninja", "cxx-compiler", "git"],
+                [
+                    "cmake",
+                    "ninja",
+                    "cxx-compiler",
+                    "git",
+                    "zlib",
+                    "libboost-devel",
+                    "eigen",
+                ],
                 channels=["conda-forge"],
             )
             with tempfile.TemporaryDirectory() as tmp_dir:
