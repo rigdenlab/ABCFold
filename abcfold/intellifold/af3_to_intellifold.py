@@ -3,6 +3,8 @@ import logging
 from pathlib import Path
 from typing import Dict, Union
 
+from abcfold.alphafold3.ccd_one_letter import CCD_NAME_TO_ONE_LETTER
+
 logger = logging.getLogger("logger")
 
 # IntelliFold v2 runs a vendored AlphaFold 3 JAX engine, so it reads the AF3
@@ -73,6 +75,27 @@ class Intellifoldjson:
                     # unpairedMsa is set by hand.
                     if key == "protein" and not chain.get("pairedMsaPath"):
                         chain["pairedMsa"] = chain.get("pairedMsa", "")
+                    # Like AlphaFold 3, IntelliFold maps PTM residues in the
+                    # query sequence to their CCD parent 1-letter codes before
+                    # checking that the first MSA sequence matches the query.
+                    if key == "protein" and chain.get("unpairedMsa"):
+                        msa_lines = chain["unpairedMsa"].splitlines()
+                        if len(msa_lines) >= 2:
+                            query_line = list(msa_lines[1])
+                            for mod in chain.get("modifications", []):
+                                ptm_type = mod.get("ptmType")
+                                ptm_pos = mod.get("ptmPosition")
+                                if (
+                                    ptm_type in CCD_NAME_TO_ONE_LETTER
+                                    and ptm_pos is not None
+                                ):
+                                    idx = int(ptm_pos) - 1
+                                    if 0 <= idx < len(query_line):
+                                        query_line[idx] = CCD_NAME_TO_ONE_LETTER[
+                                            ptm_type
+                                        ]
+                            msa_lines[1] = "".join(query_line)
+                            chain["unpairedMsa"] = "\n".join(msa_lines)
             if "protein" in entry:
                 entry["protein"].setdefault("templates", [])
 
