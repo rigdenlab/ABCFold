@@ -41,6 +41,12 @@ def _sanitize_cif_for_ngl(content: str) -> str:
     Strip ``_struct_conn`` loops missing columns that NGL's mmCIF parser
     indexes unconditionally (e.g. ``ptnr1_symmetry``), which otherwise raises
     a ``TypeError`` when loading structures from predictors like OpenDDE.
+
+    Args:
+        content (str): Raw mmCIF file text
+
+    Returns:
+        str: Sanitized mmCIF text safe for NGL parsing
     """
     if "_struct_conn." not in content:
         return content

@@ -66,6 +66,14 @@ class OpenDDEjson:
         """
         Stage AF3 inline/path templates as normalised mmCIF files and an
         hmmsearch-style A3M file for OpenDDE's Protenix-derived template loader.
+
+        Args:
+            query_seq (str): Target protein sequence
+            templates (List[Dict[str, Any]]): AF3 template entries
+
+        Returns:
+            Optional[Path]: Path to the written A3M file, or None if no valid
+            templates could be staged
         """
         if not templates or not self.__create_files:
             return None
@@ -134,6 +142,13 @@ class OpenDDEjson:
     ) -> List[Dict[str, Any]]:
         """
         Convert AF3 ``bondedAtomPairs`` to OpenDDE ``covalent_bonds`` entries.
+
+        Args:
+            bonded_atom_pairs (List[List[List[Union[str, int]]]]): AF3 bonded
+                atom pair specifications
+
+        Returns:
+            List[Dict[str, Any]]: OpenDDE covalent bond dictionaries
         """
         covalent_bonds: List[Dict[str, Any]] = []
         for pair in bonded_atom_pairs:
@@ -308,7 +323,15 @@ class OpenDDEjson:
 
     @staticmethod
     def ccd_prefixed(code: str) -> str:
-        """OpenDDE expects modification and CCD ligand codes prefixed with CCD_"""
+        """
+        Ensure a CCD modification or ligand code carries the ``CCD_`` prefix.
+
+        Args:
+            code (str): CCD code with or without ``CCD_`` prefix
+
+        Returns:
+            str: Code prefixed with ``CCD_``
+        """
         return code if code.startswith("CCD_") else f"CCD_{code}"
 
     def convert_ligand(self, seq_dict) -> Dict[str, Any]:

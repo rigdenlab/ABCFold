@@ -14,7 +14,7 @@ Scripts to run AlphaFold3, Boltz, Chai-1, OpenFold3, Protenix, RosettaFold3, Int
 
 ## Installation
 
-We recommend installing this package in a micromamba environment. Python 3.11 is recommended, but the package should work with Python 3.9 and above.
+We recommend installing this package in a micromamba environment. Python 3.11 is recommended, but the package should work with Python 3.10 and above.
 For instructions on installing micromamba, check their website [here](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html).
 
 To set up a micromamba environment, run:
@@ -105,6 +105,8 @@ However, there you may wish to use the following flags to add run time options s
 - `--mmseqs_database`: [optional] The path to the database used by a local copy of MMSeqs2, provided mmseqs is installed, the inclusion of this flag allows MMseqs2 to be run locally.
 - `--override`: [optional] Flag to override the existing output directory.
 - `--save_input`: [optional] Flag to save the input JSON file in the output directory.
+- `--max_msa_seqs`: [optional] Limit every protein MSA to this many sequences (reducing depth can let templates have more influence).
+- `--dry_run`: [optional] Create the internal micromamba environments, download model weights, and run `--help` smoke tests for the selected predictors without running inference (no GPU required).
 
 #### Alphafold3 arguments
 
@@ -163,6 +165,7 @@ Affinity arguments:
 #### Template arguments
 - `--templates`: Flag to enable a template search
 - `--num_templates`: [optional] The number of templates to use (default: 20)
+- `--boltz_template_threshold`: [optional] Enforce Boltz templates (`force: true`) within this distance threshold in Ångströms.
 
 - `--custom_template`: [optional] Path to a custom template file in mmCIF format or a list of custom templates. A more detailed decription on how to use the custom template argument can be found below Visualisation arguments.
 - `--custom_template_chain`: [conditionally required] The chain ID of the chain to use in your custom template, only required if using a multi-chain template. If providing a list of custom templates, you will need to provide a list of custom template chains.
@@ -374,7 +377,9 @@ Currently OpenFold3 is unable to create bonded-pairs or alter the number of recy
 
 #### IntelliFold, OpenDDE and ESMFold2 limitations
 
-All three take MSAs but no templates, so a template search is not passed on to them. `--num_recycles` is also ignored: IntelliFold and OpenDDE keep their own defaults and ESMFold2 is run with a fixed 20 loops. ESMFold2 has no command line interface, so ABCFold drives its Python API from inside the isolated environment and writes the AlphaFold3 style confidence files itself; it reports no ranking score of its own, so ABCFold derives one as `0.8 * ipTM + 0.2 * pTM` to keep the results table comparable.
+- **IntelliFold** and **OpenDDE** both support MSAs, templates (`--templates` and `--custom_template`), and covalent `bondedAtomPairs`.
+- **ESMFold2** does not support structural templates upstream, and AF3 `bondedAtomPairs` mapping is not yet implemented (both emit a warning and are ignored). ESMFold2 has no command line interface, so ABCFold drives its Python API from inside the isolated environment and writes AlphaFold3-style confidence files itself; it reports no ranking score of its own, so ABCFold derives one as `0.8 * ipTM + 0.2 * pTM` to keep the results table comparable.
+- `--num_recycles` is ignored by IntelliFold, OpenDDE, and ESMFold2: IntelliFold and OpenDDE keep their own defaults and ESMFold2 runs with a fixed 20 loops.
 
 
 ## Contributing

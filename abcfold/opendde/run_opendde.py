@@ -30,6 +30,15 @@ def _prepare_opendde_template_overlay(
     checkpoint/common assets from the user's real OpenDDE cache while pointing
     ``search_database/mmcif`` at ABCFold's staged template mmCIFs and merging
     custom template release dates into ``common/release_date_cache.json``.
+
+    Args:
+        working_dir (Path): Working directory for the overlay
+        template_mmcif_dir (Path): Directory holding staged template mmCIF files
+        release_dates (Dict[str, Dict[str, str]]): Release date metadata keyed
+            by template PDB ID
+
+    Returns:
+        Path: Path to the overlay directory to pass via ``OPENDDE_ROOT_DIR``
     """
     real_root = _default_opendde_root()
     (real_root / "checkpoint").mkdir(parents=True, exist_ok=True)
