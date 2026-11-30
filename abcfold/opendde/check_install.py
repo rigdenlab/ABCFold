@@ -45,4 +45,8 @@ def ensure_opendde_env(config: dict) -> MicromambaEnv:
     else:
         logger.info("OpenDDE is already up-to-date (%s)", OPENDDE_ENV)
 
+    # Ensure kalign is available for template alignment
+    if not env.which("kalign"):
+        env.conda_install(["kalign2"], channels=["conda-forge", "bioconda"])
+
     return env
