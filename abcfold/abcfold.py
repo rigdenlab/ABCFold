@@ -420,8 +420,16 @@ def run(args, config, defaults, config_file):
             for cif_list in get_all_cif_files(outputs).values()
             for cif_file in cif_list
         ]
+        # Per-model gap indices, looked up by model below. ``cif_models`` is in
+        # the order of ``outputs`` and includes models the loops below skip
+        # (idx < 0), so a running counter would pair models with the wrong
+        # indices whenever chain lengths differ between programs.
         indicies = get_gap_indicies(*cif_models)
-        index_counter = 0
+        gap_indices = (
+            {id(cif): idx for cif, idx in zip(cif_models, indicies)}
+            if len(indicies) > 0
+            else {}
+        )
 
         ligand_chain = getattr(args, "ligand_chain", None)
         affinity_scores: Dict[str, Dict[str, Any]] = {}
@@ -455,11 +463,10 @@ def run(args, config, defaults, config_file):
                         score_file = ao.output[seed][idx]["summary"]
                         plddt = model.residue_plddts
                         pae = ao.output[seed][idx]["af3_pae"]
-                        if len(indicies) > 0:
+                        if id(model) in gap_indices:
                             plddt = insert_none_by_minus_one(
-                                indicies[index_counter], plddt
+                                gap_indices[id(model)], plddt
                             )
-                        index_counter += 1
                         model_data = get_model_data(
                             model,
                             plot_dict,
@@ -484,11 +491,10 @@ def run(args, config, defaults, config_file):
                         score_file = bo.output[seed][idx]["json"]
                         plddt = model.residue_plddts
                         pae = bo.output[seed][idx]["af3_pae"]
-                        if len(indicies) > 0:
+                        if id(model) in gap_indices:
                             plddt = insert_none_by_minus_one(
-                                indicies[index_counter], plddt
+                                gap_indices[id(model)], plddt
                             )
-                        index_counter += 1
                         model_data = get_model_data(
                             model,
                             plot_dict,
@@ -514,11 +520,10 @@ def run(args, config, defaults, config_file):
                             score_file = co.output[seed][idx]["scores"]
                             plddt = model.residue_plddts
                             pae = co.output[seed][idx]["af3_pae"]
-                            if len(indicies) > 0:
+                            if id(model) in gap_indices:
                                 plddt = insert_none_by_minus_one(
-                                    indicies[index_counter], plddt
+                                    gap_indices[id(model)], plddt
                                 )
-                            index_counter += 1
                             model_data = get_model_data(
                                 model,
                                 plot_dict,
@@ -544,11 +549,10 @@ def run(args, config, defaults, config_file):
                             score_file = oo.output[seed][idx]["scores"]
                             plddt = model.residue_plddts
                             pae = oo.output[seed][idx]["af3_pae"]
-                            if len(indicies) > 0:
+                            if id(model) in gap_indices:
                                 plddt = insert_none_by_minus_one(
-                                    indicies[index_counter], plddt
+                                    gap_indices[id(model)], plddt
                                 )
-                            index_counter += 1
                             model_data = get_model_data(
                                 model,
                                 plot_dict,
@@ -574,11 +578,10 @@ def run(args, config, defaults, config_file):
                             score_file = po.output[seed][idx]["scores"]
                             plddt = model.residue_plddts
                             pae = po.output[seed][idx]["af3_pae"]
-                            if len(indicies) > 0:
+                            if id(model) in gap_indices:
                                 plddt = insert_none_by_minus_one(
-                                    indicies[index_counter], plddt
+                                    gap_indices[id(model)], plddt
                                 )
-                            index_counter += 1
                             model_data = get_model_data(
                                 model,
                                 plot_dict,
@@ -604,11 +607,10 @@ def run(args, config, defaults, config_file):
                             score_file = ro.output[seed][idx]["scores"]
                             plddt = model.residue_plddts
                             pae = ro.output[seed][idx]["af3_pae"]
-                            if len(indicies) > 0:
+                            if id(model) in gap_indices:
                                 plddt = insert_none_by_minus_one(
-                                    indicies[index_counter], plddt
+                                    gap_indices[id(model)], plddt
                                 )
-                            index_counter += 1
                             model_data = get_model_data(
                                 model,
                                 plot_dict,
@@ -644,11 +646,10 @@ def run(args, config, defaults, config_file):
                     score_file = run_output.output[seed][idx]["scores"]
                     plddt = model.residue_plddts
                     pae = run_output.output[seed][idx]["af3_pae"]
-                    if len(indicies) > 0:
+                    if id(model) in gap_indices:
                         plddt = insert_none_by_minus_one(
-                            indicies[index_counter], plddt
+                            gap_indices[id(model)], plddt
                         )
-                    index_counter += 1
                     model_data = get_model_data(
                         model,
                         plot_dict,

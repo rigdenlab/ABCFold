@@ -5,7 +5,7 @@ from typing import Optional, Union
 
 from abcfold.output.file_handlers import (CifFile, ConfidenceJsonFile,
                                           FileTypes, NpzFile)
-from abcfold.output.utils import Af3Pae
+from abcfold.output.utils import Af3Pae, remove_empty_dirs
 
 logger = logging.getLogger("logger")
 
@@ -84,6 +84,7 @@ class OpenfoldOutput:
                 for openfold_msa in openfold_msas:
                     if openfold_msa.exists():
                         openfold_msa.rename(new_parent / openfold_msa.name)
+                remove_empty_dirs(msa.parent for msa in openfold_msas)
 
         new_output_dirs = []
         for output_dir in self.output_dirs:

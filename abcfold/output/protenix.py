@@ -4,7 +4,7 @@ from typing import Dict, Union
 
 from abcfold.output.file_handlers import (CifFile, ConfidenceJsonFile,
                                           FileTypes, NpzFile)
-from abcfold.output.utils import Af3Pae
+from abcfold.output.utils import Af3Pae, remove_empty_dirs
 from abcfold.protenix.af3_to_protenix import ProtenixJson
 
 logger = logging.getLogger("logger")
@@ -80,6 +80,7 @@ class ProtenixOutput:
                 for protenix_msa in protenix_msas:
                     if protenix_msa.exists():
                         protenix_msa.rename(new_parent / protenix_msa.name)
+                remove_empty_dirs(msa.parent for msa in protenix_msas)
 
         new_output_dirs = []
         for output_dir in self.output_dirs:
