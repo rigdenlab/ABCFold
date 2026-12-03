@@ -1,20 +1,21 @@
-import json
 import logging
-import random
-import string
-import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
+
+from abcfold.af3_converter import AF3Converter, AF3Input, ChainId
+from abcfold.template_utils import write_template_cifs
 
 DELIM = "      "
 
 logger = logging.getLogger("logger")
 
 
-class BoltzYaml:
+class BoltzYaml(AF3Converter):
     """
     Object to convert an AlphaFold3 json file to a boltzmann yaml file.
     """
+
+    backend_name = "Boltz"
 
     def __init__(
         self,
@@ -22,117 +23,46 @@ class BoltzYaml:
         create_files: bool = True,
         template_threshold: Optional[float] = None,
     ):
-        self.working_dir = working_dir
+        super().__init__(working_dir, create_files)
         self.yaml_string: str = ""
         self.msa_file: Optional[Union[str, Path]] = "null"
-        self.seeds: list = [42]
-        self.__ids: List[Union[str, int]] = []
-        self.__id_char: str = "A"
-        self.__id_links: Dict[Union[str, int], list] = {}
-        self.__create_files = create_files
-        self.__non_ligands: List[str] = []
-        self.__id_buffer: dict = {}
-        self.__template_entries: List[dict] = []
+        self._id_char: str = "A"
+        self._id_links: Dict[Union[str, int], list] = {}
+        self._non_ligands: List[ChainId] = []
+        self._id_buffer: dict = {}
+        self._template_entries: List[dict] = []
         # When set (Angstroms), templates are enforced (force: true) with a
         # distance restraint bounding how far the prediction may deviate. When
         # None, templates are used softly (Boltz default, no forcing).
-        self.__template_threshold = template_threshold
-
-    @property
-    def chain_ids(self) -> List[Union[str, int]]:
-        return self.__ids
+        self._template_threshold = template_threshold
 
     @property
     def id_links(self) -> Dict[Union[str, int], list]:
-        return self.__id_links
-
-    def msa_to_file(self, msa: str, file_path: Union[str, Path]):
-        """
-        Takes a msa string and writes it to a file
-
-        Args:
-            msa (str): msa string
-            file_path (Union[str, Path]): file path to write the msa to
-
-        Returns:
-            None
-        """
-
-        with open(file_path, "w") as f:
-            f.write(msa)
+        return self._id_links
 
     def _write_template_cifs(self, templates: list) -> List[str]:
-        """Write inline mmCIF templates to .cif files for Boltz.
-
-        Args:
-            templates (list): AF3-style template entries, each carrying an
-                inline ``mmcif`` string.
-
-        Returns:
-            List[str]: Paths to the written .cif files, one per template with
-            an mmCIF payload (malformed/empty entries are skipped).
-        """
-        cif_paths: List[str] = []
-        tmpl_dir = Path(self.working_dir) / f"templates_{uuid.uuid4().hex}"
-        if self.__create_files:
-            tmpl_dir.mkdir(parents=True, exist_ok=True)
-        for idx, template in enumerate(templates):
-            mmcif = template.get("mmcif") if isinstance(template, dict) else None
-            if not mmcif:
-                continue
-            cif_file = tmpl_dir / f"template_{idx}.cif"
-            if self.__create_files:
-                self._normalise_template_cif(mmcif, cif_file)
-            cif_paths.append(cif_file.resolve().as_posix())
-        return cif_paths
-
-    def _normalise_template_cif(self, mmcif: str, out_file: Path) -> None:
-        """Rewrite an inline mmCIF so Boltz's parser can read it.
+        """Write AF3 templates to normalised .cif files for Boltz.
 
         Boltz's ``parse_mmcif`` indexes gemmi ``structure.entities`` by subchain
-        id (``entities[subchain_id]``) and aligns modeled residues against each
-        polymer entity's ``full_sequence``. mmCIFs written by BioPython (our
-        custom / mmseqs templates) carry only ``_atom_site`` records -- no
-        ``_entity`` / ``_struct_asym`` -- so those lookups raise ``KeyError`` on
-        a chain id. gemmi's ``setup_entities()`` regenerates the entity/subchain
-        records from the atoms, and we backfill each polymer entity's sequence
-        from its modeled residues (setup_entities leaves it empty). This mirrors
-        the fix used for affinity scoring in ``affinity/boltzina_utils.py``.
+        id and aligns modeled residues against each polymer entity's
+        ``full_sequence``, so each template is normalised with
+        ``template_utils.normalise_template_cif`` (as in
+        ``affinity/boltzina_utils.py``).
 
-        Falls back to writing the mmCIF verbatim if it can't be parsed (e.g. an
-        empty/placeholder block), so a bad template never aborts YAML building.
+        Args:
+            templates (list): AF3-style template entries (``mmcif`` or
+                ``mmcifPath``)
+
+        Returns:
+            List[str]: Paths to the .cif files, one per template with mmCIF
+            text (malformed/empty entries are skipped).
         """
-        try:
-            import gemmi
-
-            doc = gemmi.cif.read_string(mmcif)
-            st = gemmi.make_structure_from_block(doc[0])
-            if len(st) == 0:
-                raise ValueError("template mmCIF has no models")
-            st.setup_entities()
-
-            model0 = st[0]
-            for entity in st.entities:
-                if entity.entity_type.name != "Polymer" or entity.full_sequence:
-                    continue
-                if not entity.subchains:
-                    continue
-                first_subchain = entity.subchains[0]
-                seq = [
-                    residue.name
-                    for chain in model0
-                    for residue in chain
-                    if residue.subchain == first_subchain
-                ]
-                if seq:
-                    entity.full_sequence = seq
-
-            st.make_mmcif_document().write_file(str(out_file))
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "Could not normalise template CIF (%s); writing it unchanged", exc
-            )
-            Path(out_file).write_text(mmcif)
+        return write_template_cifs(
+            templates,
+            self.working_dir,
+            normalise=True,
+            create_files=self.create_files,
+        )
 
     def add_templates(self) -> str:
         """Build the top-level ``templates:`` block from collected entries.
@@ -151,23 +81,23 @@ class BoltzYaml:
         Angstroms; otherwise only ``cif:`` is emitted and Boltz uses the
         template softly. Returns an empty string when there are no templates.
         """
-        if not self.__template_entries:
+        if not self._template_entries:
             return ""
 
         yaml_string = self.add_non_indented_string("templates")
-        for entry in self.__template_entries:
+        for entry in self._template_entries:
             yaml_string += f"{DELIM}- cif: {entry['cif']}\n"
-            if self.__template_threshold is not None:
+            if self._template_threshold is not None:
                 yaml_string += f"{DELIM}  force: true\n"
                 yaml_string += (
-                    f"{DELIM}  threshold: {self.__template_threshold}\n"
+                    f"{DELIM}  threshold: {self._template_threshold}\n"
                 )
         return yaml_string
 
     def json_to_yaml(
         self,
-        json_file_or_dict: Union[dict, str, Path],
-    ):
+        json_file_or_dict: AF3Input,
+    ) -> str:
         """
         Main function to convert a json file or dict to a yaml string
 
@@ -177,45 +107,39 @@ class BoltzYaml:
         Returns:
             str: a string representation of string
         """
-        if isinstance(json_file_or_dict, str) or isinstance(json_file_or_dict, Path):
-            with open(json_file_or_dict, "r") as f:
-                json_dict = json.load(f)
-        else:
-            json_dict = json_file_or_dict
+        return self.convert(json_file_or_dict)
 
-        self.get_ids(json_dict["sequences"])
-
+    def _reset(self) -> None:
+        super()._reset()
         self.yaml_string = ""
-        bonded_atom_string = ""
+        self._id_char = "A"
+        self._id_links = {}
+        self._non_ligands = []
+        self._id_buffer = {}
+        self._template_entries = []
 
+    def _prepare(self, af3: dict) -> None:
+        self.get_ids(af3.get("sequences", []))
         self.yaml_string += self.add_version_number("1")
-        for key, value in json_dict.items():
-            if key == "modelSeeds":
-                if isinstance(value, list):
-                    self.seeds = value
-                elif isinstance(value, int):
-                    self.seeds = [value]
-            if key == "sequences":
-                if "sequences" not in self.yaml_string:
-                    self.yaml_string += self.add_non_indented_string("sequences")
-                for sequence_dict in value:
-                    if any([key in sequence_dict for key in ["protein", "rna", "dna"]]):
-                        self.yaml_string += self.sequence_to_yaml(sequence_dict)
-                    if any([key in sequence_dict for key in ["ligand"]]):
-                        self.yaml_string += self.add_ligand_information(
-                            sequence_dict["ligand"]
-                        )
-            if key == "bondedAtomPairs" and isinstance(value, list):
+        if "sequences" in af3:
+            self.yaml_string += self.add_non_indented_string("sequences")
 
-                bonded_atom_string += self.bonded_atom_pairs_to_yaml(value)
-                if "constraints" not in self.yaml_string and bonded_atom_string:
-                    self.yaml_string += self.add_non_indented_string("constraints")
-                self.yaml_string += bonded_atom_string
+    def add_entity(self, entity_type: str, entity: dict) -> None:
+        if entity_type == "ligand":
+            self.yaml_string += self.add_ligand_information(entity)
+        else:
+            self.yaml_string += self.sequence_to_yaml({entity_type: entity})
 
+    def add_bonded_atom_pairs(self, bonded_atom_pairs: list) -> None:
+        bonded_atom_string = self.bonded_atom_pairs_to_yaml(bonded_atom_pairs)
+        if "constraints" not in self.yaml_string and bonded_atom_string:
+            self.yaml_string += self.add_non_indented_string("constraints")
+        self.yaml_string += bonded_atom_string
+
+    def build_output(self) -> str:
         # Templates are a top-level block; append after sequences/constraints
         # once every protein chain has been processed.
         self.yaml_string += self.add_templates()
-
         return self.yaml_string
 
     def bonded_atom_pairs_to_yaml(self, bonded_atom_pairs: list):
@@ -223,24 +147,24 @@ class BoltzYaml:
         # counter = 0
         for pair in bonded_atom_pairs:
 
-            if (pair[0][0] == pair[1][0]) and pair[0][1] not in self.__non_ligands:
+            if (pair[0][0] == pair[1][0]) and pair[0][1] not in self._non_ligands:
 
-                if pair[0][0] not in self.__id_links:
+                if pair[0][0] not in self._id_links:
                     continue
 
                 # I'm sorry
-                if pair[0][0] not in self.__id_buffer:
-                    self.__id_buffer[pair[0][0]] = 0
+                if pair[0][0] not in self._id_buffer:
+                    self._id_buffer[pair[0][0]] = 0
                 else:
-                    self.__id_buffer[pair[0][0]] += 1
+                    self._id_buffer[pair[0][0]] += 1
 
-                if self.__id_buffer[pair[0][0]] == 0:
+                if self._id_buffer[pair[0][0]] == 0:
                     first = pair[0][0]
-                    second = self.__id_links[pair[0][0]][0]
+                    second = self._id_links[pair[0][0]][0]
                 else:
                     first, second = (
-                        self.__id_links[pair[0][0]][self.__id_buffer[pair[0][0]] - 1],
-                        self.__id_links[pair[0][0]][self.__id_buffer[pair[0][0]]],
+                        self._id_links[pair[0][0]][self._id_buffer[pair[0][0]] - 1],
+                        self._id_links[pair[0][0]][self._id_buffer[pair[0][0]]],
                     )
                 if pair[0][1] < pair[1][1]:
                     pair[0] = [first, 1, pair[0][2]]
@@ -288,10 +212,10 @@ class BoltzYaml:
         """
 
         if isinstance(id_, list):
-            self.__ids.extend([id__ for id__ in id_ if id__ not in self.__ids])
+            self._ids.extend([id__ for id__ in id_ if id__ not in self._ids])
             new_id = ", ".join([str(i).replace('"', "").replace("'", "") for i in id_])
         else:
-            self.__ids.append(id_) if id_ not in self.__ids else None
+            self._ids.append(id_) if id_ not in self._ids else None
             new_id = str(id_).replace('"', "").replace("'", "")
 
         return (
@@ -323,7 +247,7 @@ class BoltzYaml:
         Returns:
             str: yaml string
         """
-        if not Path(msa).exists() and self.__create_files:
+        if not Path(msa).exists() and self.create_files:
             msg = f"File {msa} does not exist"
             logger.critical(msg)
             raise FileNotFoundError()
@@ -341,17 +265,11 @@ class BoltzYaml:
         """
         yaml_string = ""
         yaml_string += f"{DELIM}{DELIM}modifications:\n"
-        for modification in list_of_modifications:
-            if "ptmType" in modification and "ptmPosition" in modification:
-                yaml_string += (
-                    f"{DELIM}{DELIM}{DELIM}- position: {modification['ptmPosition']}\n"
-                    f"{DELIM}{DELIM}{DELIM}  ccd: {modification['ptmType']}\n"
-                )
-            elif "modificationType" in modification and "basePosition" in modification:
-                yaml_string += (
-                    f"{DELIM}{DELIM}{DELIM}- position: {modification['basePosition']}\n"
-                    f"{DELIM}{DELIM}{DELIM}  ccd: {modification['modificationType']}\n"
-                )
+        for mod in self.iter_modifications(list_of_modifications):
+            yaml_string += (
+                f"{DELIM}{DELIM}{DELIM}- position: {mod.position}\n"
+                f"{DELIM}{DELIM}{DELIM}  ccd: {mod.ccd}\n"
+            )
 
         return yaml_string
 
@@ -399,7 +317,7 @@ class BoltzYaml:
             elif isinstance(ligand_dict["ccdCodes"], list):
                 if linked_id is not None:
 
-                    self.__add_linked_ids(linked_id, ligand_dict["id"])
+                    self._add_linked_ids(linked_id, ligand_dict["id"])
 
                 yaml_string += self.add_key_and_value("ccd", ligand_dict["ccdCodes"][0])
 
@@ -437,30 +355,24 @@ class BoltzYaml:
             if "sequence" in sequence_dict
             else ""
         )
-        if isinstance(sequence_dict["id"], str):
-            id_ = [sequence_dict["id"]]
-        else:
-            id_ = sequence_dict["id"]
-
-        self.__non_ligands.extend(id_)
+        self._non_ligands.extend(self.as_id_list(sequence_dict["id"]))
 
         if self.msa_file is not None:
-            (
-                self.msa_to_file(sequence_dict["unpairedMsa"], self.msa_file)
-                if self.__create_files
-                else None
-            )
+            if self.create_files:
+                self.msa_to_file(
+                    self.get_msa(sequence_dict, "unpairedMsa") or "", self.msa_file
+                )
             yaml_string += self.add_msa(self.msa_file)
 
         if "modifications" in sequence_dict and sequence_dict["modifications"]:
             yaml_string += self.add_modifications(sequence_dict["modifications"])
 
-        # Stash any templates (inline mmCIF) for this chain to emit in the
+        # Stash any templates for this chain to emit in the
         # top-level `templates:` block, bound to this chain's id(s).
         templates = sequence_dict.get("templates")
         if templates:
             for cif_path in self._write_template_cifs(templates):
-                self.__template_entries.append(
+                self._template_entries.append(
                     {"cif": cif_path, "chain_id": sequence_dict["id"]}
                 )
 
@@ -492,11 +404,8 @@ class BoltzYaml:
         for sequence_type, sequence_info_dict in sequence_dict.items():
             yaml_string += self.add_title(sequence_type)
             self.msa_file = (
-                (
-                    Path(self.working_dir)
-                    / f"{''.join(random.choices(string.ascii_letters, k=5))}.a3m"
-                )
-                if "unpairedMsa" in sequence_info_dict
+                self._new_path(suffix=".a3m")
+                if self.get_msa(sequence_info_dict, "unpairedMsa") is not None
                 else None
             )
 
@@ -522,11 +431,11 @@ class BoltzYaml:
 
     def find_next_id(self):
 
-        if self.__id_char not in self.__ids:
-            return self.__id_char
-        while self.__id_char in self.__ids:
-            self.__id_char = chr(ord(self.__id_char) + 1)
-        return self.__id_char
+        if self._id_char not in self._ids:
+            return self._id_char
+        while self._id_char in self._ids:
+            self._id_char = chr(ord(self._id_char) + 1)
+        return self._id_char
 
     def get_ids(self, sequences: list):
         for sequence in sequences:
@@ -534,18 +443,18 @@ class BoltzYaml:
                 for key2 in sequence[key]:
                     if key2 == "id":
                         if isinstance(sequence[key][key2], list):
-                            self.__ids.extend(sequence[key][key2])
+                            self._ids.extend(sequence[key][key2])
                             continue
-                        self.__ids.append(sequence[key][key2])
+                        self._ids.append(sequence[key][key2])
 
-    def __add_linked_ids(
+    def _add_linked_ids(
         self, ligand_id: Union[str, int], linked_ligand_id: Union[str, int]
     ):
-        if not self.__id_links:
-            self.__id_links[ligand_id] = [linked_ligand_id]
+        if not self._id_links:
+            self._id_links[ligand_id] = [linked_ligand_id]
             return
-        for id_, value in self.__id_links.items():
+        for id_, value in self._id_links.items():
             if ligand_id in value:
-                self.__id_links[id_].append(linked_ligand_id)
+                self._id_links[id_].append(linked_ligand_id)
 
                 return

@@ -336,9 +336,7 @@ def raise_argument_errors(args):
         and not args.esmfold2
     ):
         logger.info(
-            dedent("None of AlphaFold3, Boltz, Chai-1, Protenix, OpenFold3, \
-            RosettaFold3, IntelliFold, OpenDDE or ESMFold2 selected. \
-            Running AlphaFold3 by default")
+            dedent("No predictor specified, running AlphaFold3 by default")
         )
         args.alphafold3 = True
 

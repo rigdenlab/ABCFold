@@ -225,7 +225,7 @@ class ProtenixOutput:
         """
 
         cif_file.relabel_chains(
-            list(self.json_input_obj.chain_ids.keys())
+            [str(chain_id) for chain_id in self.json_input_obj.chain_ids]
         )
         return cif_file
 

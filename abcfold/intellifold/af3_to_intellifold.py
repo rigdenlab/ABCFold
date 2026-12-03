@@ -1,8 +1,8 @@
-import json
 import logging
 from pathlib import Path
 from typing import Dict, Union
 
+from abcfold.af3_converter import AF3JsonConverter
 from abcfold.alphafold3.ccd_one_letter import CCD_NAME_TO_ONE_LETTER
 
 logger = logging.getLogger("logger")
@@ -14,7 +14,7 @@ AF3_DIALECT = "alphafold3"
 AF3_VERSION = 2
 
 
-class Intellifoldjson:
+class Intellifoldjson(AF3JsonConverter):
     """
     Object to convert an AlphaFold3 json file to an IntelliFold JSON file.
 
@@ -24,103 +24,55 @@ class Intellifoldjson:
     does not attempt its own pairing.
     """
 
+    backend_name = "IntelliFold"
+
     def __init__(self, working_dir: Union[str, Path], create_files: bool = True):
-        self.working_dir = working_dir
-        self.seeds: list = [42]
-        self.__create_files = create_files
-        self.name = ""
-        self.intellifold_dict: Dict = {}
+        super().__init__(working_dir, create_files)
+        self.uses_msa = False
+        self._af3: Dict = {}
+
+    def _reset(self) -> None:
+        super()._reset()
         self.uses_msa = False
 
-    def json_to_json(
-        self,
-        json_file_or_dict: Union[dict, str, Path],
-    ):
-        """
-        Main function to convert an AF3 json file or dict to an IntelliFold dict
+    def _prepare(self, af3: dict) -> None:
+        # ``convert`` hands us a private copy of the input, which is edited in
+        # place and returned as the output.
+        self._af3 = af3
+        af3["modelSeeds"] = self.seeds
 
-        Args:
-            json_file_or_dict (Union[dict, str, Path]): json file or dict
-
-        Returns:
-            Dict: IntelliFold dictionary
-        """
-        logger.info("Converting input json to an IntelliFold compatible json file")
-        if isinstance(json_file_or_dict, (str, Path)):
-            with open(json_file_or_dict, "r") as f:
-                json_dict = json.load(f)
-        else:
-            json_dict = json_file_or_dict
-
-        intellifold_dict = json.loads(json.dumps(json_dict))
-
-        self.name = intellifold_dict.get("name", "")
-
-        seeds = intellifold_dict.get("modelSeeds", [42])
-        if isinstance(seeds, int):
-            seeds = [seeds]
-        if not seeds:
-            seeds = [42]
-        self.seeds = seeds
-        intellifold_dict["modelSeeds"] = seeds
-
-        for entry in intellifold_dict.get("sequences", []):
-            for key in ("protein", "rna"):
-                if key not in entry:
-                    continue
-                chain = entry[key]
-                if chain.get("unpairedMsa") or chain.get("unpairedMsaPath"):
-                    self.uses_msa = True
-                    # An explicit empty pairedMsa is required whenever
-                    # unpairedMsa is set by hand.
-                    if key == "protein" and not chain.get("pairedMsaPath"):
-                        chain["pairedMsa"] = chain.get("pairedMsa", "")
-                    # Like AlphaFold 3, IntelliFold maps PTM residues in the
-                    # query sequence to their CCD parent 1-letter codes before
-                    # checking that the first MSA sequence matches the query.
-                    if key == "protein" and chain.get("unpairedMsa"):
-                        msa_lines = chain["unpairedMsa"].splitlines()
-                        if len(msa_lines) >= 2:
-                            query_line = list(msa_lines[1])
-                            for mod in chain.get("modifications", []):
-                                ptm_type = mod.get("ptmType")
-                                ptm_pos = mod.get("ptmPosition")
-                                if (
-                                    ptm_type in CCD_NAME_TO_ONE_LETTER
-                                    and ptm_pos is not None
-                                ):
-                                    idx = int(ptm_pos) - 1
-                                    if 0 <= idx < len(query_line):
-                                        query_line[idx] = CCD_NAME_TO_ONE_LETTER[
-                                            ptm_type
-                                        ]
-                            msa_lines[1] = "".join(query_line)
-                            chain["unpairedMsa"] = "\n".join(msa_lines)
-            if "protein" in entry:
-                entry["protein"].setdefault("templates", [])
-
-        intellifold_dict["dialect"] = AF3_DIALECT
-        intellifold_dict["version"] = max(
-            int(intellifold_dict.get("version", AF3_VERSION)), AF3_VERSION
-        )
-
-        self.intellifold_dict = intellifold_dict
-
-        return self.intellifold_dict
-
-    def write_json(self, out_file: Union[str, Path]):
-        """
-        Write the IntelliFold json to a file
-
-        Args:
-            out_file (Union[str, Path]): output file path
-
-        Returns:
-            None
-        """
-
-        if not self.__create_files:
+    def add_entity(self, entity_type: str, entity: dict) -> None:
+        self._register_chain_ids(self.as_id_list(entity.get("id")))
+        if entity_type not in ("protein", "rna"):
             return
 
-        with open(out_file, "w") as f:
-            json.dump(self.intellifold_dict, f, indent=4)
+        if entity.get("unpairedMsa") or entity.get("unpairedMsaPath"):
+            self.uses_msa = True
+            # An explicit empty pairedMsa is required whenever unpairedMsa is
+            # set by hand.
+            if entity_type == "protein" and not entity.get("pairedMsaPath"):
+                entity["pairedMsa"] = entity.get("pairedMsa", "")
+            # Like AlphaFold 3, IntelliFold maps PTM residues in the query
+            # sequence to their CCD parent 1-letter codes before checking that
+            # the first MSA sequence matches the query.
+            if entity_type == "protein" and entity.get("unpairedMsa"):
+                entity["unpairedMsa"] = self.patch_msa_query(
+                    entity["unpairedMsa"],
+                    self.ptm_query_replacements(
+                        entity.get("modifications"), CCD_NAME_TO_ONE_LETTER
+                    ),
+                )
+
+        if entity_type == "protein":
+            entity.setdefault("templates", [])
+
+    def add_bonded_atom_pairs(self, bonded_atom_pairs: list) -> None:
+        # Read directly from the AF3 input, which is passed through unchanged.
+        pass
+
+    def build_output(self) -> Dict:
+        self._af3["dialect"] = AF3_DIALECT
+        self._af3["version"] = max(
+            int(self._af3.get("version", AF3_VERSION)), AF3_VERSION
+        )
+        return self._af3

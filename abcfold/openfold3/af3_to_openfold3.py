@@ -1,242 +1,106 @@
-import json
 import logging
-import uuid
 from pathlib import Path
-from typing import Any, Dict, Union
+from typing import Any, Dict, List, Union
+
+from abcfold.af3_converter import AF3JsonConverter
+from abcfold.template_utils import write_template_cifs
 
 logger = logging.getLogger("logger")
 
 
-class OpenfoldJson:
+class OpenfoldJson(AF3JsonConverter):
     """
     Object to convert an AlphaFold3 json file to a OpenFold 3 JSON file.
     """
 
-    def __init__(self, working_dir: Union[str, Path],
-                 create_files: bool = True):
-        self.working_dir = working_dir
-        self.seeds: list = [42]
-        self.__ids: Dict = {}
-        self.__create_files = create_files
-        self.name = ""
-        self.openfold_dict: Dict = {"queries": {}}
+    backend_name = "OpenFold 3"
+    supports_bonded_pairs = False
+
+    def __init__(self, working_dir: Union[str, Path], create_files: bool = True):
+        super().__init__(working_dir, create_files)
         self._use_templates = False
+        self._use_msas = False
+        self._chains: List[Dict[str, Any]] = []
 
-    @property
-    def chain_ids(self) -> Dict:
-        return self.__ids
+    def _reset(self) -> None:
+        super()._reset()
+        self._use_templates = False
+        self._use_msas = False
+        self._chains = []
 
-    def msa_to_file(self, msa: str, file_path: Union[str, Path]):
-        """
-        Takes a msa string and writes it to a file
-
-        Args:
-            msa (str): msa string
-            file_path (Union[str, Path]): file path to write the msa to
-
-        Returns:
-            None
-        """
-
-        with open(file_path, "w") as f:
-            f.write(msa)
-
-    def _write_template_cifs(self, templates) -> list:
-        """Write inline mmCIF templates to .cif files for CIF-direct mode.
-
-        Args:
-            templates (list): AF3-style template entries, each carrying an
-                inline ``mmcif`` string.
-
-        Returns:
-            list: Paths to the written .cif files, one per template with an
-            mmCIF payload (skips any malformed/empty entries).
-        """
-        cif_paths: list = []
-        tmpl_dir = Path(self.working_dir) / f"templates_{uuid.uuid4().hex}"
-        tmpl_dir.mkdir(parents=True, exist_ok=True)
-        for idx, template in enumerate(templates):
-            mmcif = template.get("mmcif") if isinstance(template, dict) else None
-            if not mmcif:
-                continue
-            cif_file = tmpl_dir / f"template_{idx}.cif"
-            cif_file.write_text(mmcif)
-            cif_paths.append(cif_file.resolve().as_posix())
-        return cif_paths
-
-    def json_to_json(
-        self,
-        json_file_or_dict: Union[dict, str, Path],
-    ):
-        """
-        Main function to convert an AF3 json file or dict to a OpenFold 3 json string
-
-        Args:
-            json_file_or_dict (Union[dict, str, Path]): json file or dict
-
-        Returns:
-            Dict: OpenFold 3 dictionary
-        """
-        logger.info("Converting input json to a OpenFold 3 compatible json file")
-        if isinstance(json_file_or_dict, str) or isinstance(json_file_or_dict, Path):
-            with open(json_file_or_dict, "r") as f:
-                json_dict = json.load(f)
+    def add_entity(self, entity_type: str, entity: dict) -> None:
+        self._register_chain_ids(self.as_id_list(entity.get("id")))
+        if entity_type == "ligand":
+            chain = self.convert_ligand(entity)
         else:
-            json_dict = json_file_or_dict
+            chain = self.convert_polymer(entity, entity_type)
+        if chain.get("main_msa_file_paths"):
+            self._use_msas = True
+        self._chains.append(chain)
 
-        query_flags_set = False
-        openfold_sequences = []
-        for key, value in json_dict.items():
-            if key == "name":
-                self.name = value
-                self.openfold_dict["queries"][self.name] = {}
-            if key == "modelSeeds":
-                if isinstance(value, list):
-                    self.seeds = value
-                elif isinstance(value, int):
-                    self.seeds = [value]
+    def build_output(self) -> Dict:
+        query: Dict[str, Any] = {}
+        if self._use_msas:
+            query["use_msas"] = True
+            query["use_main_msas"] = True
+            query["use_paired_msas"] = False
+        query["chains"] = self._chains
+        return {"queries": {self.name: query}}
 
-            if key == "sequences":
-                for entry in value:
-                    if "protein" in entry:
-                        chain_entry = self.convert_protein(entry["protein"])
-                    elif "rna" in entry:
-                        chain_entry = self.convert_rna(entry["rna"])
-                    elif "dna" in entry:
-                        chain_entry = self.convert_dna(entry["dna"])
-                    elif "ligand" in entry:
-                        chain_entry = self.convert_ligand(entry["ligand"])
-                    if chain_entry:
-                        openfold_sequences.append(chain_entry)
+    def convert_polymer(self, seq_dict: dict, entity_type: str) -> Dict[str, Any]:
+        """Convert an AF3 protein, RNA or DNA entity to an OpenFold 3 chain."""
+        chain: Dict[str, Any] = {
+            "molecule_type": entity_type,
+            "chain_ids": seq_dict.get("id", []),
+            "sequence": seq_dict["sequence"],
+        }
 
-                        if (
-                            "main_msa_file_paths" in chain_entry
-                            and chain_entry["main_msa_file_paths"]
-                        ):
-                            if not query_flags_set:
-                                q = self.openfold_dict["queries"][self.name]
-                                q["use_msas"] = True
-                                q["use_main_msas"] = True
-                                q["use_paired_msas"] = False
-                                query_flags_set = True
+        modifications = list(self.iter_modifications(seq_dict.get("modifications")))
+        if modifications:
+            chain["non_canonical_residues"] = {
+                str(mod.position): mod.ccd for mod in modifications
+            }
 
-        self.openfold_dict["queries"][self.name]["chains"] = openfold_sequences
+        if entity_type == "protein":
+            templates = seq_dict.get("templates")
+            if templates and self.create_files:
+                cif_paths = write_template_cifs(
+                    templates, self.working_dir, normalise=False
+                )
+                if cif_paths:
+                    chain["template_cif_paths"] = cif_paths
+                    self._use_templates = True
 
-        return self.openfold_dict
+            msa_dir = self._write_msa_files(
+                {"colabfold_main.a3m": self.get_msa(seq_dict, "unpairedMsa")}
+            )
+            if msa_dir is not None:
+                chain["main_msa_file_paths"] = [msa_dir.as_posix()]
+
+        return chain
 
     def convert_protein(self, seq_dict) -> Dict[str, Any]:
-        sequence = seq_dict["sequence"]
-        chain_ids = seq_dict.get("id", [])
-
-        protein_chain = {
-            "molecule_type": "protein",
-            "chain_ids": chain_ids,
-            "sequence": sequence,
-        }
-
-        modifications = seq_dict.get("modifications")
-        if modifications:
-            protein_chain["non_canonical_residues"] = {}
-            for mod in modifications:
-                loc = str(mod['ptmPosition'])
-                ptm_type = mod['ptmType']
-                protein_chain["non_canonical_residues"][loc] = ptm_type
-
-        templates = seq_dict.get("templates")
-        if templates and self.__create_files:
-            cif_paths = self._write_template_cifs(templates)
-            if cif_paths:
-                protein_chain["template_cif_paths"] = cif_paths
-                self._use_templates = True
-
-        unpaired_msa = seq_dict.get("unpairedMsa")
-        msa_dir = Path(self.working_dir) / uuid.uuid4().hex
-        if unpaired_msa and self.__create_files:
-            msa_out = msa_dir / "colabfold_main.a3m"
-            if not msa_dir.exists():
-                msa_dir.mkdir(parents=True, exist_ok=True)
-            self.msa_to_file(
-                unpaired_msa,
-                msa_out
-            )
-            protein_chain["main_msa_file_paths"] = [
-                msa_dir.resolve().as_posix()
-            ]
-
-        return protein_chain
+        return self.convert_polymer(seq_dict, "protein")
 
     def convert_rna(self, seq_dict) -> Dict[str, Any]:
-        sequence = seq_dict["sequence"]
-        chain_ids = seq_dict.get("id", [])
-
-        rna_chain = {
-            "molecule_type": "rna",
-            "chain_ids": chain_ids,
-            "sequence": sequence,
-        }
-
-        modifications = seq_dict.get("modifications")
-        if modifications:
-            rna_chain["non_canonical_residues"] = {}
-            for mod in modifications:
-                loc = str(mod['basePosition'])
-                ptm_type = mod['modificationType']
-                rna_chain["non_canonical_residues"][loc] = ptm_type
-        modifications = seq_dict.get("modifications")
-
-        return rna_chain
+        return self.convert_polymer(seq_dict, "rna")
 
     def convert_dna(self, seq_dict) -> Dict[str, Any]:
-        sequence = seq_dict["sequence"]
-        chain_ids = seq_dict.get("id", [])
-
-        dna_chain = {
-            "molecule_type": "dna",
-            "chain_ids": chain_ids,
-            "sequence": sequence,
-        }
-
-        modifications = seq_dict.get("modifications")
-        if modifications:
-            dna_chain["non_canonical_residues"] = {}
-            for mod in modifications:
-                loc = str(mod['basePosition'])
-                ptm_type = mod['modificationType']
-                dna_chain["non_canonical_residues"][loc] = ptm_type
-        modifications = seq_dict.get("modifications")
-
-        return dna_chain
+        return self.convert_polymer(seq_dict, "dna")
 
     def convert_ligand(self, seq_dict) -> Dict[str, Any]:
-        chain_ids = seq_dict.get("id", [])
-
-        ligand_chain = {
+        ligand_chain: Dict[str, Any] = {
             "molecule_type": "ligand",
-            "chain_ids": chain_ids,
+            "chain_ids": seq_dict.get("id", []),
         }
 
-        if "ccdCodes" in seq_dict:
-            ligand_id = seq_dict["ccdCodes"][0]
-            ligand_chain["ccd_codes"] = ligand_id
+        codes = self.ccd_codes(seq_dict)
+        if codes:
+            ligand_chain["ccd_codes"] = codes[0]
         else:
-            ligand_id = seq_dict["smiles"]
-            ligand_chain["smiles"] = ligand_id
+            ligand_chain["smiles"] = seq_dict["smiles"]
 
         return ligand_chain
-
-    def write_json(self, out_file: Union[str, Path]):
-        """
-        Write the OpenFold 3 json to a file
-
-        Args:
-            out_file (Union[str, Path]): output file path
-
-        Returns:
-            None
-        """
-
-        with open(out_file, "w") as f:
-            json.dump(self.openfold_dict, f, indent=4)
 
     def write_yaml(self, out_file: Union[str, Path]):
         """
@@ -246,10 +110,9 @@ class OpenfoldJson:
             out_file (Union[str, Path]): output file path
 
         Returns:
-            None
+            str: the yaml text
         """
         seeds_str = f"[{', '.join(str(s) for s in self.seeds)}]"
-        use_templates = self._use_templates
 
         lines = [
             "model_update:",
@@ -265,15 +128,14 @@ class OpenfoldJson:
             "experiment_settings:",
             "  mode: predict",
             f"  seeds: {seeds_str}",
-            f"  use_templates: {str(use_templates).lower()}",
+            f"  use_templates: {str(self._use_templates).lower()}",
         ]
 
         yaml_string = "\n".join(lines)
 
         try:
-            out_path = Path(out_file)
-            if self.__create_files:
-                out_path.write_text(yaml_string)
+            if self.create_files:
+                Path(out_file).write_text(yaml_string)
         except Exception:
             logger.debug("Could not write yaml to %s", out_file)
 

@@ -253,6 +253,8 @@ class ChaiOutput:
 
         """
 
-        cif_file.relabel_chains(self.input_fasta.chain_ids)
+        cif_file.relabel_chains(
+            [str(chain_id) for chain_id in self.input_fasta.chain_ids]
+        )
         cif_file.to_file(cif_file.pathway)
         return CifFile(cif_file.pathway, self.input_params)
