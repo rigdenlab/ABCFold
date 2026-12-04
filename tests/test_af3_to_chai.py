@@ -209,16 +209,6 @@ RDWFGDYSEQFLKESRQLLQQANDLKQG"
         assert df.iloc[0]["comment"] == "101"
 
 
-def test_ccd_to_smiles(test_data):
-    chai_fasta = ChaiFasta(".", config=test_data.config_dict)
-
-    smiles = chai_fasta.ccd_to_smiles("DAO")
-    assert smiles == "CCCCCCCCCCCC(O)=O"
-
-    smiles = chai_fasta.ccd_to_smiles("NOT_A_CCD")
-    assert smiles is None
-
-
 def test_af3_data_json_to_fasta(output_objs):
     pytest.importorskip("chai_lab")
     try:

@@ -8,7 +8,6 @@ from typing import Dict, Optional, Union
 import numpy as _  # noqa F401
 import pandas as pd
 import pyarrow as _  # noqa F401
-import requests
 
 from abcfold.af3_converter import AF3Converter, AF3Input, ChainId
 from abcfold.output.atoms import VANDERWALLS
@@ -262,22 +261,6 @@ check back for updates"
 
         nucleotide_str = f">{seq_type}|{nucl_id}\n{sequence}\n"
         return nucleotide_str, fasta_data
-
-    def ccd_to_smiles(self, ccd_id: str):
-
-        assert isinstance(ccd_id, str), "CCD ID must be a string"
-        logger.info(f"CCD code found in input: {ccd_id}")
-        logger.info("Chai-1 currently only supports SMILES strings for ligands")
-        logger.info("Attempting to retrieve SMILES from CCD")
-        url = f"http://cactus.nci.nih.gov/chemical/structure/{ccd_id}/smiles"
-        response = requests.get(url)
-        if response.status_code == 200:
-            ccd_data = response.text
-            logger.info(f"SMILES retrieved: {ccd_data}")
-            return ccd_data
-        else:
-            logger.warning(f"Could not retrieve SMILES for {ccd_id}")
-            return None
 
     def add_ligand(self, seq: dict, fasta_data: dict):
         lig_ids = self.as_id_list(seq["ligand"]["id"])
