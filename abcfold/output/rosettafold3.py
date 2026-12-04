@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Union
 
 from abcfold.output.file_handlers import CifFile, ConfidenceJsonFile, FileTypes
-from abcfold.output.utils import Af3Pae, remove_empty_dirs
+from abcfold.output.utils import Af3Pae
 
 logger = logging.getLogger("logger")
 
@@ -65,18 +65,6 @@ class RosettafoldOutput:
         parent_dir = self.output_dirs[0].parent
         new_parent = parent_dir / f"rosettafold_{self.name}"
         new_parent.mkdir(parents=True, exist_ok=True)
-
-        if self.save_input:
-            rosettafold_json = list(parent_dir.glob("*.json"))[0]
-            if rosettafold_json.exists():
-                rosettafold_json.rename(new_parent / "rosettafold_input.json")
-
-            rosettafold_msas = list(parent_dir.glob("*/*.a3m"))
-            if rosettafold_msas:
-                for rosettafold_msa in rosettafold_msas:
-                    if rosettafold_msa.exists():
-                        rosettafold_msa.rename(new_parent / rosettafold_msa.name)
-                remove_empty_dirs(msa.parent for msa in rosettafold_msas)
 
         new_output_dirs = []
         for output_dir in self.output_dirs:

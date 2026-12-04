@@ -587,19 +587,3 @@ def verify_config_file(abc_config, default_config_file):
 
     with open(abc_config, "w") as f:
         config_a.write(f)
-
-
-def remove_empty_dirs(dirs) -> None:
-    """
-    Remove each of ``dirs`` that is now empty, e.g. the folders an MSA was in
-    before ``--save_input`` moved it into the predictor's output folder.
-
-    Args:
-        dirs (Iterable[Union[str, Path]]): Folders to remove if empty
-
-    Returns:
-        None
-    """
-    for dir_ in {Path(d) for d in dirs}:
-        if dir_.is_dir() and not any(dir_.iterdir()):
-            dir_.rmdir()

@@ -6,6 +6,7 @@ from typing import Union
 
 from abcfold.intellifold.af3_to_intellifold import Intellifoldjson
 from abcfold.intellifold.check_install import ensure_intellifold_env
+from abcfold.scripts.abc_script_utils import saved_input_dir
 
 logger = logging.getLogger("logger")
 
@@ -54,9 +55,8 @@ def run_intellifold(
     with tempfile.TemporaryDirectory() as temp_dir:
         working_dir = Path(temp_dir)
         if save_input:
-            logger.info("Saving msa to the output directory")
-            working_dir = output_dir
-            working_dir.mkdir(parents=True, exist_ok=True)
+            working_dir = saved_input_dir(output_dir, "intellifold", input_json)
+            logger.info("Saving input files to %s", working_dir)
 
         intellifold_json = Intellifoldjson(working_dir)
         intellifold_json.json_to_json(input_json)

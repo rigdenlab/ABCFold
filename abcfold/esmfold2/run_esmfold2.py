@@ -7,6 +7,7 @@ from typing import Union
 
 from abcfold.esmfold2.af3_to_esmfold2 import Esmfold2json
 from abcfold.esmfold2.check_install import ensure_esmfold2_env
+from abcfold.scripts.abc_script_utils import saved_input_dir
 
 logger = logging.getLogger("logger")
 
@@ -64,9 +65,8 @@ def run_esmfold2(
     with tempfile.TemporaryDirectory() as temp_dir:
         working_dir = Path(temp_dir)
         if save_input:
-            logger.info("Saving msa to the output directory")
-            working_dir = output_dir
-            working_dir.mkdir(parents=True, exist_ok=True)
+            working_dir = saved_input_dir(output_dir, "esmfold2", input_json)
+            logger.info("Saving input files to %s", working_dir)
 
         esmfold2_json = Esmfold2json(working_dir)
         esmfold2_json.json_to_json(input_json)

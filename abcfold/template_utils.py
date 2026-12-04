@@ -241,14 +241,13 @@ def write_template_cifs(
     """
     cif_paths: List[str] = []
     tmpl_dir = Path(working_dir) / f"templates_{uuid.uuid4().hex}"
-    if create_files:
-        tmpl_dir.mkdir(parents=True, exist_ok=True)
     for idx, template in enumerate(templates):
         mmcif = template_mmcif_text(template)
         if not mmcif:
             continue
         cif_file = tmpl_dir / f"template_{idx}.cif"
         if create_files:
+            tmpl_dir.mkdir(parents=True, exist_ok=True)
             if not normalise or normalise_template_cif(mmcif, cif_file) is None:
                 if normalise:
                     logger.warning("Writing template %d unchanged", idx)

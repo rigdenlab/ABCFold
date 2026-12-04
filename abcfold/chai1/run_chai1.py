@@ -8,6 +8,7 @@ from typing import Union
 from abcfold.chai1.af3_to_chai import ChaiFasta
 from abcfold.chai1.check_install import (ensure_chai_env,
                                          resolve_chai_downloads_dir)
+from abcfold.scripts.abc_script_utils import saved_input_dir
 
 logger = logging.getLogger("logger")
 os.environ["DISABLE_PANDERA_IMPORT_WARNING"] = "True"
@@ -66,9 +67,8 @@ def run_chai(
     with tempfile.TemporaryDirectory() as temp_dir:
         working_dir = Path(temp_dir)
         if save_input:
-            logger.info("Saving input fasta file and msa to the output directory")
-            working_dir = output_dir
-            working_dir.mkdir(parents=True, exist_ok=True)
+            working_dir = saved_input_dir(output_dir, "chai1", input_json)
+            logger.info("Saving input files to %s", working_dir)
 
         chai_fasta = ChaiFasta(working_dir, config=config)
         chai_fasta.json_to_fasta(input_json)

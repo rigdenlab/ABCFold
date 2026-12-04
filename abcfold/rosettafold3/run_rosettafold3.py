@@ -8,6 +8,7 @@ from abcfold.rosettafold3.af3_to_rosettafold3 import Rosettafoldjson
 from abcfold.rosettafold3.check_install import (CHECKPOINT_NAME,
                                                 ensure_rosettafold_checkpoint,
                                                 ensure_rosettafold_env)
+from abcfold.scripts.abc_script_utils import saved_input_dir
 
 logger = logging.getLogger("logger")
 
@@ -64,8 +65,8 @@ def run_rosettafold(
     with tempfile.TemporaryDirectory() as temp_dir:
         working_dir = Path(temp_dir)
         if save_input:
-            logger.info("Saving msa to the output directory")
-            working_dir = output_dir
+            working_dir = saved_input_dir(output_dir, "rosettafold", input_json)
+            logger.info("Saving input files to %s", working_dir)
 
         rosettafold_json = Rosettafoldjson(working_dir)
         rosettafold_json.json_to_json(input_json)

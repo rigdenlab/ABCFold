@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Union
 
 from abcfold.output.file_handlers import CifFile, ConfidenceJsonFile
-from abcfold.output.utils import Af3Pae, remove_empty_dirs
+from abcfold.output.utils import Af3Pae
 
 logger = logging.getLogger("logger")
 
@@ -54,14 +54,6 @@ class SeedSampleOutput:
         parent_dir = self.output_dirs[0].parent
         new_parent = parent_dir / f"{self.label}_{self.name}"
         new_parent.mkdir(parents=True, exist_ok=True)
-
-        if self.save_input:
-            for json_file in parent_dir.glob("*.json"):
-                json_file.rename(new_parent / json_file.name)
-            msa_files = list(parent_dir.glob("*/*.a3m"))
-            for msa_file in msa_files:
-                msa_file.rename(new_parent / msa_file.name)
-            remove_empty_dirs(msa.parent for msa in msa_files)
 
         new_output_dirs = []
         for output_dir in self.output_dirs:

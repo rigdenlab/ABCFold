@@ -5,7 +5,7 @@ from typing import Optional, Union
 
 from abcfold.output.file_handlers import (CifFile, ConfidenceJsonFile,
                                           FileTypes, NpzFile)
-from abcfold.output.utils import Af3Pae, remove_empty_dirs
+from abcfold.output.utils import Af3Pae
 
 logger = logging.getLogger("logger")
 
@@ -73,18 +73,6 @@ class OpenfoldOutput:
         parent_dir = self.output_dirs[0].parent
         new_parent = parent_dir / f"openfold_{self.name}"
         new_parent.mkdir(parents=True, exist_ok=True)
-
-        if self.save_input:
-            openfold_json = list(parent_dir.glob("*.json"))[0]
-            if openfold_json.exists():
-                openfold_json.rename(new_parent / "openfold_input.json")
-
-            openfold_msas = list(parent_dir.glob("*/*.a3m"))
-            if openfold_msas:
-                for openfold_msa in openfold_msas:
-                    if openfold_msa.exists():
-                        openfold_msa.rename(new_parent / openfold_msa.name)
-                remove_empty_dirs(msa.parent for msa in openfold_msas)
 
         new_output_dirs = []
         for output_dir in self.output_dirs:

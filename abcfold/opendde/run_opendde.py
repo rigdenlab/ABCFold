@@ -8,6 +8,7 @@ from typing import Dict, Optional, Union
 
 from abcfold.opendde.af3_to_opendde import OpenDDEjson
 from abcfold.opendde.check_install import ensure_opendde_env
+from abcfold.scripts.abc_script_utils import saved_input_dir
 
 logger = logging.getLogger("logger")
 
@@ -118,9 +119,8 @@ def run_opendde(
     with tempfile.TemporaryDirectory() as temp_dir:
         working_dir = Path(temp_dir)
         if save_input:
-            logger.info("Saving msa to the output directory")
-            working_dir = output_dir
-            working_dir.mkdir(parents=True, exist_ok=True)
+            working_dir = saved_input_dir(output_dir, "opendde", input_json)
+            logger.info("Saving input files to %s", working_dir)
 
         opendde_json = OpenDDEjson(working_dir)
         opendde_json.json_to_json(input_json)
