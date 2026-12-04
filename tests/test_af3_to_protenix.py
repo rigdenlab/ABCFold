@@ -134,32 +134,22 @@ def test_af3_to_protenix_constraints(test_data):
                 {'proteinChain': {'sequence': 'QIQLVQSGPELKKPGETVKISCTTSGYTFTNYGLNWVKQAPGKGFKWMAWINTYTGEPTYADDFKGRFAFSLETSASTTYLQINNLKNEDMSTYFCARSGYYDGLKAMDYWGQGTSVTVSSAKTTPPSVYPLAPGSAAQTNSMVTLGCLVKGYFPEPVTVTWNSGSLSSGVHTFPAVLQSDLYTLSSSVTVPSSTWPSETVTCNVAHPASSTKVDKKIVPRDC', 'count': 1}},
                 {'proteinChain': {'sequence': 'DVLMIQTPLSLPVSLGDQASISCRSSQSLIHINGNTYLEWYLQKPGQSPKLLIYKVSNRFSGVPDRFSGSGSGTDFTLKISRVEAEDLGVYYCFQGSHVPFTFGAGTKLELKRADAAPTVSIFPPSSEQLTSGGASVVCFLNNFYPKDINVKWKIDGSERQNGVLNSWTDQDSKDSTYSMSSTLTLTKDEYERHNSYTCEATHKTSTSPIVKSFNRNECVY', 'count': 1}}
             ],
-            "contact": [
-                {
-                    "entity1": 1,
-                    "copy1": 1,
-                    "position1": 387,
-                    "atom1": "CA",
-                    "entity2": 2,
-                    "copy2": 1,
-                    "position2": 101,
-                    "atom2": "CA",
-                    "max_distance": 6,
-                    "min_distance": 0
-                },
-                {
-                    "entity1": 3,
-                    "copy1": 1,
-                    "position1": 32,
-                    "atom1": "CA",
-                    "entity2": 1,
-                    "copy2": 1,
-                    "atom2": "CA",
-                    "position2": 483,
-                    "max_distance": 6,
-                    "min_distance": 0
-                }
-            ]
+            "constraint": {
+                "contact": [
+                    {
+                        "atom1": ["1", 1, 387, "CA"],
+                        "atom2": ["2", 1, 101, "CA"],
+                        "max_distance": 6,
+                        "min_distance": 0
+                    },
+                    {
+                        "atom1": ["3", 1, 32, "CA"],
+                        "atom2": ["1", 1, 483, "CA"],
+                        "max_distance": 6,
+                        "min_distance": 0
+                    }
+                ]
+            }
         }
 
         assert data == reference
@@ -185,17 +175,14 @@ def test_protenix_output_msa(test_data):
         reference = {
             'name': '2PV7',
             'modelSeeds': [1],
-            'contact': [
-                {'entity1': 1,
-                 'position1': 1,
-                 'copy1': 1, 'atom1':
-                 'CA', 'entity2': 1,
-                 'position2': 20,
-                 'copy2': 1,
-                 'atom2': 'CA',
-                 'max_distance': 6,
-                 'min_distance': 0}
-            ],
+            'constraint': {
+                'contact': [
+                    {'atom1': ['1', 1, 1, 'CA'],
+                     'atom2': ['1', 1, 20, 'CA'],
+                     'max_distance': 6,
+                     'min_distance': 0}
+                ]
+            },
             'sequences': [
                 {'proteinChain': {'sequence': 'GMRESYANENQFGFKTINSDIHKIVIVGGYGKLGGLFARYLRASGYPISILDREDWAVAESILANADVVIVSVPINLTLETIERLKPYLTENMLLADLTSVKREPLAKMLEVHTGAVLGLHPMFGADIASMAKQVVVRCDGRFPERYEWLLEQIQIWGAKIYQTNATEHDHNMTYIQALRHFSTFANGLHLSKQPINLANLLALSSPIYRLELAMIGRLFAQDAELYADIIMDKSENLAVIETLKQTYDEALTFFENNDRQGFIDAFHKVRDWFGDYSEQFLKESRQLLQQANDLKQG',
                                   'count': 1,

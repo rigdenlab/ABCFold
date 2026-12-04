@@ -320,6 +320,51 @@ class AF3Converter(ABC):
             return self._chain_to_entity_copy[chain_id]
         return self._chain_to_entity_copy.get(str(chain_id))
 
+    def entity_copy_bonds(
+        self, bonded_atom_pairs: list
+    ) -> List[Dict[str, Any]]:
+        """
+        Convert AF3 ``bondedAtomPairs`` to entity/copy-numbered bonds, as used
+        by Protenix-style ``covalent_bonds``. Entities are numbered by AF3
+        sequence entry and copies by position in that entry's ``id`` list.
+        Malformed pairs and pairs naming unknown chains are skipped.
+
+        Args:
+            bonded_atom_pairs (list): AF3 bonded atom pairs
+
+        Returns:
+            List[Dict[str, Any]]: One dict per bond with entity1, copy1,
+            position1, atom1, entity2, copy2, position2 and atom2
+        """
+        bonds: List[Dict[str, Any]] = []
+        for pair in bonded_atom_pairs:
+            if len(pair) != 2 or len(pair[0]) != 3 or len(pair[1]) != 3:
+                logger.warning("Skipping malformed bondedAtomPairs entry: %s", pair)
+                continue
+            chain1, pos1, atom1 = pair[0]
+            chain2, pos2, atom2 = pair[1]
+            ec1 = self._entity_and_copy(chain1)
+            ec2 = self._entity_and_copy(chain2)
+            if ec1 is None or ec2 is None:
+                logger.warning(
+                    "Skipping bondedAtomPairs entry with unknown chain ID(s): %s",
+                    pair,
+                )
+                continue
+            bonds.append(
+                {
+                    "entity1": ec1[0],
+                    "copy1": ec1[1],
+                    "position1": int(pos1),
+                    "atom1": str(atom1),
+                    "entity2": ec2[0],
+                    "copy2": ec2[1],
+                    "position2": int(pos2),
+                    "atom2": str(atom2),
+                }
+            )
+        return bonds
+
     # ------------------------------------------------------------------
     # File helpers
     # ------------------------------------------------------------------

@@ -110,44 +110,8 @@ class OpenDDEjson(AF3JsonConverter):
     def convert_bonded_atom_pairs(
         self, bonded_atom_pairs: List[List[List[Union[str, int]]]]
     ) -> List[Dict[str, Any]]:
-        """
-        Convert AF3 ``bondedAtomPairs`` to OpenDDE ``covalent_bonds`` entries.
-
-        Args:
-            bonded_atom_pairs (List[List[List[Union[str, int]]]]): AF3 bonded
-                atom pair specifications
-
-        Returns:
-            List[Dict[str, Any]]: OpenDDE covalent bond dictionaries
-        """
-        covalent_bonds: List[Dict[str, Any]] = []
-        for pair in bonded_atom_pairs:
-            if len(pair) != 2 or len(pair[0]) != 3 or len(pair[1]) != 3:
-                logger.warning("Skipping malformed bondedAtomPairs entry: %s", pair)
-                continue
-            chain1, pos1, atom1 = pair[0]
-            chain2, pos2, atom2 = pair[1]
-            ec1 = self._entity_and_copy(chain1)
-            ec2 = self._entity_and_copy(chain2)
-            if ec1 is None or ec2 is None:
-                logger.warning(
-                    "Skipping bondedAtomPairs entry with unknown chain ID(s): %s",
-                    pair,
-                )
-                continue
-            covalent_bonds.append(
-                {
-                    "entity1": ec1[0],
-                    "copy1": ec1[1],
-                    "position1": int(pos1),
-                    "atom1": str(atom1),
-                    "entity2": ec2[0],
-                    "copy2": ec2[1],
-                    "position2": int(pos2),
-                    "atom2": str(atom2),
-                }
-            )
-        return covalent_bonds
+        """Convert AF3 ``bondedAtomPairs`` to OpenDDE ``covalent_bonds``."""
+        return self.entity_copy_bonds(bonded_atom_pairs)
 
     def convert_component(self, seq_dict, entity_type) -> Dict[str, Any]:
         chain_ids = self.as_id_list(seq_dict.get("id"))

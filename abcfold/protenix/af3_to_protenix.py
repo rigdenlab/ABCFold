@@ -20,6 +20,10 @@ ION_CCD_CODES = [
     "F", "CL", "BR", "I",
 ]
 
+# Upper bound (Angstroms) of the distance restraint used for bondedAtomPairs
+# between polymer atoms, which Protenix cannot bond covalently
+CONTACT_MAX_DISTANCE = 6
+
 ENTITY_KEYS = {
     "protein": "proteinChain",
     "rna": "rnaSequence",
@@ -41,7 +45,9 @@ class ProtenixJson(AF3JsonConverter):
         self.obsolete_pdbs_path: Optional[Path] = None
         self._template_stager: Optional[TemplateA3MStager] = None
         self._sequences: List[Dict[str, Any]] = []
+        self._covalent_bonds: List[Dict[str, Any]] = []
         self._contacts: List[Dict[str, Any]] = []
+        self._ligand_chains: set = set()
 
     @property
     def template_mmcif_dir(self) -> Optional[Path]:
@@ -59,7 +65,9 @@ class ProtenixJson(AF3JsonConverter):
     def _reset(self) -> None:
         super()._reset()
         self._sequences = []
+        self._covalent_bonds = []
         self._contacts = []
+        self._ligand_chains = set()
 
     def add_entity(self, entity_type: str, entity: dict) -> None:
         if entity_type == "ligand":
@@ -68,7 +76,25 @@ class ProtenixJson(AF3JsonConverter):
             self._sequences.append(self.convert_polymer(entity, entity_type))
 
     def add_bonded_atom_pairs(self, bonded_atom_pairs: list) -> None:
-        self._contacts = self.convert_bonded_atom_pairs(bonded_atom_pairs)
+        # Protenix only makes covalent bonds that involve a ligand. Pairs
+        # between polymer atoms (e.g. CA-CA, disulfides) become soft distance
+        # restraints instead.
+        ligand_pairs, polymer_pairs = [], []
+        for pair in bonded_atom_pairs:
+            chains = {str(atom[0]) for atom in pair if len(atom) == 3}
+            if chains & self._ligand_chains:
+                ligand_pairs.append(pair)
+            else:
+                polymer_pairs.append(pair)
+        self._covalent_bonds = self.convert_bonded_atom_pairs(ligand_pairs)
+        if polymer_pairs:
+            logger.info(
+                "Protenix cannot bond polymer atoms covalently; adding "
+                "bondedAtomPairs between polymers as distance restraints "
+                "(<= %s A)",
+                CONTACT_MAX_DISTANCE,
+            )
+            self._contacts = self.convert_contacts(polymer_pairs)
 
     def build_output(self) -> Dict:
         protenix_dict: Dict[str, Any] = {
@@ -76,8 +102,10 @@ class ProtenixJson(AF3JsonConverter):
             "modelSeeds": self.seeds,
             "sequences": self._sequences,
         }
+        if self._covalent_bonds:
+            protenix_dict["covalent_bonds"] = self._covalent_bonds
         if self._contacts:
-            protenix_dict["contact"] = self._contacts
+            protenix_dict["constraint"] = {"contact": self._contacts}
 
         if self._release_dates and self.create_files:
             self.release_dates_path = (
@@ -170,6 +198,7 @@ class ProtenixJson(AF3JsonConverter):
     def convert_ligand(self, seq_dict) -> Dict[str, Any]:
         chain_ids = self.as_id_list(seq_dict.get("id"))
         self._register_chain_ids(chain_ids)
+        self._ligand_chains.update(str(chain_id) for chain_id in chain_ids)
         count = len(chain_ids) if chain_ids else 1
 
         codes = self.ccd_codes(seq_dict)
@@ -187,34 +216,44 @@ class ProtenixJson(AF3JsonConverter):
         self, bonded_atom_pairs: List[List[List[Union[str, int]]]]
     ) -> List[Dict[str, Any]]:
         """
-        Convert AF3 ``bondedAtomPairs`` to Protenix ``contact`` entries.
+        Convert AF3 ``bondedAtomPairs`` that involve a ligand to Protenix
+        ``covalent_bonds``.
 
         Entities are numbered by AF3 sequence entry and copies by position in
-        that entry's ``id`` list.
+        that entry's ``id`` list; entity and position are written as strings,
+        as in the Protenix input documentation.
+        """
+        bonds = self.entity_copy_bonds(bonded_atom_pairs)
+        for bond in bonds:
+            for key in ("entity1", "position1", "entity2", "position2"):
+                bond[key] = str(bond[key])
+        return bonds
+
+    def convert_contacts(
+        self, bonded_atom_pairs: List[List[List[Union[str, int]]]]
+    ) -> List[Dict[str, Any]]:
+        """
+        Convert AF3 ``bondedAtomPairs`` to Protenix atom-contact restraints
+        (``constraint.contact``), each atom given as
+        ``[entity, copy, position, atom_name]``.
         """
         contacts = []
-        for pair in bonded_atom_pairs:
-            entity1, position1, atom1 = pair[0]
-            entity2, position2, atom2 = pair[1]
-            ec1 = self._entity_and_copy(entity1)
-            ec2 = self._entity_and_copy(entity2)
-            if ec1 is None or ec2 is None:
-                logger.warning(
-                    "Skipping bondedAtomPairs entry with unknown chain ID(s): %s",
-                    pair,
-                )
-                continue
+        for bond in self.entity_copy_bonds(bonded_atom_pairs):
             contacts.append(
                 {
-                    "entity1": ec1[0],
-                    "position1": position1,
-                    "copy1": ec1[1],
-                    "atom1": atom1,
-                    "entity2": ec2[0],
-                    "position2": position2,
-                    "copy2": ec2[1],
-                    "atom2": atom2,
-                    "max_distance": 6,
+                    "atom1": [
+                        str(bond["entity1"]),
+                        bond["copy1"],
+                        bond["position1"],
+                        bond["atom1"],
+                    ],
+                    "atom2": [
+                        str(bond["entity2"]),
+                        bond["copy2"],
+                        bond["position2"],
+                        bond["atom2"],
+                    ],
+                    "max_distance": CONTACT_MAX_DISTANCE,
                     "min_distance": 0,
                 }
             )
