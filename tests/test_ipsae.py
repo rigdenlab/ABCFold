@@ -1,143 +1,78 @@
+import logging
+
+import pandas as pd
 import pytest
 
-from abcfold.scripts.ipsae import Ipsae
+from abcfold.output.ipsae import ipsae_pair_labels, run_ipsae
+
+OUTPUTS = [
+    "af3_output",
+    "boltz_output",
+    "chai_output",
+    "protenix_output",
+    "openfold_output",
+    "rosettafold_output",
+    "intellifold_output",
+    "opendde_output",
+    "esmfold2_output",
+]
 
 
-def test_af3_ipsae(output_objs):
-    af3_file = output_objs.af3_output.cif_files["seed-1"][0]
-    af3_pae_file = output_objs.af3_output.af3_pae_files["seed-1"][0]
+def score_first_model(output, tmp_path):
+    seed = output.seeds[0]
+    cif_file = output.cif_files[seed][0]
+    pae_file = output.af3_pae_files[seed][0]
+    output_tsv = tmp_path / "model_ipsae.tsv"
+    return run_ipsae(cif_file.pathway, pae_file.pathway, output_tsv), output_tsv
 
-    ipsae_calculator = Ipsae(
-        af3_file,
-        af3_pae_file,
-        pae_cutoff=10.0,
-        distance_cutoff=5.0
-    )
-    scores = ipsae_calculator.main(verbose=False, output_csv=None)
 
-    assert "pdockq" in scores
-    assert "pdockq2" in scores
-    assert "ligand_interface_scores" in scores
-    assert "iptm_ipsae_scores" in scores
-
-    assert scores["pdockq"]["A"]["B"] == pytest.approx(0.7226, rel=1e-3)
-    assert scores["pdockq2"]["A"]["B"] == pytest.approx(0.733, rel=1e-3)
-    assert scores["ligand_interface_scores"]["A"]["B"] == pytest.approx(
-        0.5385, rel=1e-3
-    )
-
-    iptm = scores["iptm_ipsae_scores"]
-    assert iptm["iptm_d0chn_asym"]["A"]["B"] == pytest.approx(
-        0.8444376339, rel=1e-6
-    )
-    assert iptm["ipsae_d0res_asym"]["A"]["B"] == pytest.approx(
-        0.7545828078, rel=1e-6
+@pytest.mark.parametrize("output_name", OUTPUTS)
+def test_ipsae_all_predictors(output_objs, output_name, tmp_path):
+    scores, output_tsv = score_first_model(
+        getattr(output_objs, output_name), tmp_path
     )
 
-    assert iptm["unique_residues_chain1"]["A"]["B"] == 391
-    assert iptm["unique_residues_chain2"]["A"]["B"] == 393
+    assert scores is not None
+    assert output_tsv.exists()
+    pairs = {(row.type1, row.type2) for row in scores.itertuples()}
+    assert ("prot", "prot") in pairs
+    assert ("prot", "lig") in pairs
+    assert scores["ipsae"].between(0, 1).all()
 
 
-def test_boltz_ipsae(output_objs):
-    boltz_file = output_objs.boltz_output.cif_files["seed-1"][0]
-    boltz_pae_file = output_objs.boltz_output.af3_pae_files["seed-1"][0]
+def test_ipsae_af3_scores(output_objs, tmp_path):
+    scores, _ = score_first_model(output_objs.af3_output, tmp_path)
 
-    ipsae_calculator = Ipsae(
-        boltz_file,
-        boltz_pae_file,
-        pae_cutoff=10.0,
-        distance_cutoff=5.0
-    )
-    scores = ipsae_calculator.main(verbose=False, output_csv=None)
+    protein_pair = scores[(scores.chn1 == "A") & (scores.chn2 == "B")].iloc[0]
+    # Matches the original ipSAE d0res score for this model
+    assert protein_pair.ipsae == pytest.approx(0.754583, abs=1e-6)
+    assert protein_pair.ipsae12 == pytest.approx(0.754583, abs=1e-6)
+    assert protein_pair.ipsae21 == pytest.approx(0.752618, abs=1e-6)
 
-    assert "pdockq" in scores
-    assert "pdockq2" in scores
-    assert "ligand_interface_scores" in scores
-    assert "iptm_ipsae_scores" in scores
-
-    assert scores["pdockq"]["A"]["B"] == pytest.approx(0.7248, rel=1e-3)
-    assert scores["pdockq2"]["A"]["B"] == pytest.approx(0.5144, rel=1e-3)
-    assert scores["ligand_interface_scores"]["A"]["B"] == pytest.approx(
-        0.7273, rel=1e-3
-    )
-
-    iptm = scores["iptm_ipsae_scores"]
-    assert iptm["iptm_d0chn_asym"]["A"]["B"] == pytest.approx(
-        0.9633755758902331, rel=1e-6
-    )
-    assert iptm["ipsae_d0res_asym"]["A"]["B"] == pytest.approx(
-        0.945514520263416, rel=1e-6
-    )
-
-    assert iptm["unique_residues_chain1"]["A"]["B"] == 389
-    assert iptm["unique_residues_chain2"]["A"]["B"] == 390
+    ligand_pair = scores[(scores.chn1 == "A") & (scores.chn2 == "C")].iloc[0]
+    assert ligand_pair.type2 == "lig"
+    assert ligand_pair.ipsae == pytest.approx(0.648206, abs=1e-6)
 
 
-def test_chai_ipsae(output_objs):
-    chai_file = output_objs.chai_output.cif_files["seed-1"][0]
-    chai_pae_file = output_objs.chai_output.af3_pae_files["seed-1"][0]
+def test_ipsae_failure_returns_none(output_objs, tmp_path, caplog):
+    cif_file = output_objs.af3_output.cif_files["seed-1"][0]
+    bad_pae = tmp_path / "bad_pae.json"
+    bad_pae.write_text('{"pae": [[0.0]]}')
 
-    ipsae_calculator = Ipsae(
-        chai_file,
-        chai_pae_file,
-        pae_cutoff=10.0,
-        distance_cutoff=5.0
-    )
-    scores = ipsae_calculator.main(verbose=False, output_csv=None)
+    with caplog.at_level(logging.WARNING, logger="logger"):
+        scores = run_ipsae(cif_file.pathway, bad_pae, tmp_path / "out.tsv")
 
-    assert "pdockq" in scores
-    assert "pdockq2" in scores
-    assert "ligand_interface_scores" in scores
-    assert "iptm_ipsae_scores" in scores
+    assert scores is None
+    assert "ipSAE2" in caplog.text
 
-    assert scores["pdockq"]["A"]["B"] == pytest.approx(0.721, rel=1e-3)
-    assert scores["pdockq2"]["A"]["B"] == pytest.approx(0.8039, rel=1e-3)
-    assert scores["ligand_interface_scores"]["A"]["B"] == pytest.approx(
-        0.7401, rel=1e-3
+
+def test_ipsae_pair_labels():
+    scores = pd.DataFrame(
+        {"chn1": ["A", "A", "B", "A"], "chn2": ["B", "C", "D", "E"],
+         "ipsae": [0.754583, 0.648206, float("nan"), 0.6]}
     )
 
-    iptm = scores["iptm_ipsae_scores"]
-    assert iptm["iptm_d0chn_asym"]["A"]["B"] == pytest.approx(
-        0.9797472978285606, rel=1e-6
-    )
-    assert iptm["ipsae_d0res_asym"]["A"]["B"] == pytest.approx(
-        0.9679382445215664, rel=1e-6
-    )
-
-    assert iptm["unique_residues_chain1"]["A"]["B"] == 391
-    assert iptm["unique_residues_chain2"]["A"]["B"] == 393
-
-
-def test_protenix_ipsae(output_objs):
-    protenix_file = output_objs.protenix_output.cif_files["seed-1"][0]
-    protenix_pae_file = output_objs.protenix_output.af3_pae_files["seed-1"][0]
-
-    ipsae_calculator = Ipsae(
-        protenix_file,
-        protenix_pae_file,
-        pae_cutoff=10.0,
-        distance_cutoff=5.0
-    )
-    scores = ipsae_calculator.main(verbose=False, output_csv=None)
-
-    assert "pdockq" in scores
-    assert "pdockq2" in scores
-    assert "ligand_interface_scores" in scores
-    assert "iptm_ipsae_scores" in scores
-
-    assert scores["pdockq"]["A"]["B"] == pytest.approx(0.7202, rel=1e-3)
-    assert scores["pdockq2"]["A"]["B"] == pytest.approx(0.7041, rel=1e-3)
-    assert scores["ligand_interface_scores"]["A"]["B"] == pytest.approx(
-        0.6987, rel=1e-3
-    )
-
-    iptm = scores["iptm_ipsae_scores"]
-    assert iptm["iptm_d0chn_asym"]["A"]["B"] == pytest.approx(
-        0.9689027305100429, rel=1e-6
-    )
-    assert iptm["ipsae_d0res_asym"]["A"]["B"] == pytest.approx(
-        0.9517480877376054, rel=1e-6
-    )
-
-    assert iptm["unique_residues_chain1"]["A"]["B"] == 391
-    assert iptm["unique_residues_chain2"]["A"]["B"] == 391
+    assert ipsae_pair_labels(scores, ["C", "D"]) == ["AB:0.7546", "AE:0.6"]
+    assert ipsae_pair_labels(scores, ["C", "D"], ligand=True) == ["AC:0.6482"]
+    assert ipsae_pair_labels(scores, [], ligand=True) == []
+    assert ipsae_pair_labels(None) == []

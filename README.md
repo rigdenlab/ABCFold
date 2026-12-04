@@ -194,6 +194,8 @@ abcfold <input_json>  <output_dir> -abcopr --mmseqs2 --custom_template custom_a.
 
 ABCFold will output the AlphaFold, Boltz, Chai, OpenFold3, Protenix, RosettaFold3, IntelliFold, OpenDDE and ESMFold2 models in the `<output_dir>`, it will also produce an output page containing a results table and informative [PAE viewer](https://gitlab.gwdg.de/general-microbiology/pae-viewer). This is opened automatically in your default browser unless the `--no_server` or `--no_visuals` flags are used.
 
+The results table includes the ipSAE score for each pair of molecules in contact, calculated with a bundled, unmodified copy of [ipSAE2](https://github.com/DunbrackLab/IPSAE2) (MIT licence). The full scores for each model are written to `<model>_ipsae.tsv` next to the model. If you use these scores, please cite ipSAE2 and the ipSAE preprints (see `abcfold/vendor/ipsae2/SOURCE.md`).
+
 Unless the `--no_visuals` flag is used, you can then open the output pages by running:
 
 ```bash

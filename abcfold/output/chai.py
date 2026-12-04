@@ -200,7 +200,7 @@ class ChaiOutput:
                     cif_file,
                 )
 
-                out_name = pae_file.pathway
+                out_name = pae_file.pathway.with_suffix(".json")
 
                 pae.to_file(out_name)
 

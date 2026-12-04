@@ -1,3 +1,6 @@
+# Bundled third-party code is kept unmodified
+exclude: ^abcfold/vendor/
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v4.0.1
