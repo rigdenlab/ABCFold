@@ -370,21 +370,17 @@ def saved_input_dir(
     output_dir: Union[str, Path], label: str, input_json: Union[str, Path]
 ) -> Path:
     """
-    Folder for a predictor's converted input (and its MSA/template files) when
-    --save_input is set: ``<output_dir>/<label>_<name>``, the same folder the
-    predictor's results are collected into.
-
-    Writing there directly means nothing has to be moved afterwards, so the
-    shared input json and other predictors' files are never touched, and the
-    paths inside the saved input stay valid.
+    Get the folder a predictor's input files are saved to with --save_input.
+    This is the folder its results are collected into, so the input files
+    never need moving
 
     Args:
         output_dir (Union[str, Path]): The abcfold output directory
         label (str): Predictor folder prefix, e.g. "protenix"
-        input_json (Union[str, Path]): The AF3 input json (for the job name)
+        input_json (Union[str, Path]): The AF3 input json
 
     Returns:
-        Path: The (created) folder
+        Path: The folder
     """
     with open(input_json) as f:
         name = json.load(f).get("name", "")

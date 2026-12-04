@@ -48,7 +48,16 @@ class OpenfoldJson(AF3JsonConverter):
         return {"queries": {self.name: query}}
 
     def convert_polymer(self, seq_dict: dict, entity_type: str) -> Dict[str, Any]:
-        """Convert an AF3 protein, RNA or DNA entity to an OpenFold 3 chain."""
+        """
+        Convert an AF3 protein, RNA or DNA entity to an OpenFold 3 chain
+
+        Args:
+            seq_dict (dict): AF3 entity
+            entity_type (str): "protein", "rna" or "dna"
+
+        Returns:
+            Dict[str, Any]: OpenFold 3 chain
+        """
         chain: Dict[str, Any] = {
             "molecule_type": entity_type,
             "chain_ids": seq_dict.get("id", []),

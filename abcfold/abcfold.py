@@ -40,8 +40,9 @@ from abcfold.output.opendde import OpenDDEOutput
 from abcfold.output.openfold3 import OpenfoldOutput
 from abcfold.output.protenix import ProtenixOutput
 from abcfold.output.rosettafold3 import RosettafoldOutput
-from abcfold.output.utils import (get_gap_indicies, insert_none_by_minus_one,
-                                  make_dummy_m8_file, verify_config_file)
+from abcfold.output.utils import (get_gap_indicies_by_model,
+                                  insert_none_by_minus_one, make_dummy_m8_file,
+                                  verify_config_file)
 from abcfold.scripts.abc_script_utils import (check_input_json,
                                               limit_json_msa_depth, make_dir,
                                               make_dummy_af3_db, setup_logger)
@@ -420,16 +421,7 @@ def run(args, config, defaults, config_file):
             for cif_list in get_all_cif_files(outputs).values()
             for cif_file in cif_list
         ]
-        # Per-model gap indices, looked up by model below. ``cif_models`` is in
-        # the order of ``outputs`` and includes models the loops below skip
-        # (idx < 0), so a running counter would pair models with the wrong
-        # indices whenever chain lengths differ between programs.
-        indicies = get_gap_indicies(*cif_models)
-        gap_indices = (
-            {id(cif): idx for cif, idx in zip(cif_models, indicies)}
-            if len(indicies) > 0
-            else {}
-        )
+        gap_indices = get_gap_indicies_by_model(*cif_models)
 
         ligand_chain = getattr(args, "ligand_chain", None)
         affinity_scores: Dict[str, Dict[str, Any]] = {}

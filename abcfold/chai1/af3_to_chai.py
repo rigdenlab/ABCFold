@@ -172,8 +172,8 @@ check back for updates"
             json file or dictionary
 
         Returns:
-            str: the fasta text (also written to ``self.fasta`` if
-            create_files is True)
+            str: the fasta text, also written to self.fasta if create_files is
+            True
         """
         return self.convert(json_file_or_dict)
 
@@ -216,8 +216,7 @@ check back for updates"
         sequence = seq["protein"]["sequence"]
         msa = self.get_msa(seq["protein"], "unpairedMsa")
         if msa is not None:
-            # Modified residues are written as X, both in the sequence the MSA
-            # file is keyed on and in the MSA's query sequence
+            # The MSA file is keyed on the sequence with modified residues as X
             replacements = self.ptm_query_replacements(
                 seq["protein"].get("modifications")
             )

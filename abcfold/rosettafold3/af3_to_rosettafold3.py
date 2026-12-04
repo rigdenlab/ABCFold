@@ -48,7 +48,6 @@ class Rosettafoldjson(AF3JsonConverter):
             "chain_id": chain_id,
         }
 
-        # Modified residues are written as X in the MSA's query sequence
         msa = self.get_msa(seq_dict, "unpairedMsa")
         if msa:
             msa = self.patch_msa_query(

@@ -20,8 +20,7 @@ ION_CCD_CODES = [
     "F", "CL", "BR", "I",
 ]
 
-# Upper bound (Angstroms) of the distance restraint used for bondedAtomPairs
-# between polymer atoms, which Protenix cannot bond covalently
+# Maximum distance (Angstroms) for bonded atom pairs between polymers
 CONTACT_MAX_DISTANCE = 6
 
 ENTITY_KEYS = {
@@ -51,7 +50,9 @@ class ProtenixJson(AF3JsonConverter):
 
     @property
     def template_mmcif_dir(self) -> Optional[Path]:
-        """Folder of staged template mmCIFs, or None if no templates."""
+        """
+        Folder of the template mmCIFs, or None if there are no templates
+        """
         if self._template_stager is None:
             return None
         return self._template_stager.mmcif_dir
@@ -76,9 +77,8 @@ class ProtenixJson(AF3JsonConverter):
             self._sequences.append(self.convert_polymer(entity, entity_type))
 
     def add_bonded_atom_pairs(self, bonded_atom_pairs: list) -> None:
-        # Protenix only makes covalent bonds that involve a ligand. Pairs
-        # between polymer atoms (e.g. CA-CA, disulfides) become soft distance
-        # restraints instead.
+        # Protenix only bonds ligands covalently, so pairs between polymers
+        # become distance restraints
         ligand_pairs, polymer_pairs = [], []
         for pair in bonded_atom_pairs:
             chains = {str(atom[0]) for atom in pair if len(atom) == 3}
@@ -121,7 +121,7 @@ class ProtenixJson(AF3JsonConverter):
 
     def _write_templates_a3m(self, query_seq: str, templates: list) -> Optional[Path]:
         """
-        Stage AF3 templates as local mmCIFs and a Protenix A3M file.
+        Write AF3 templates as mmCIFs and a Protenix A3M file
 
         Args:
             query_seq (str): Target query protein sequence
@@ -143,7 +143,14 @@ class ProtenixJson(AF3JsonConverter):
 
     def convert_polymer(self, seq_dict: dict, entity_type: str) -> Dict[str, Any]:
         """
-        Convert an AF3 protein, RNA or DNA entity to a Protenix sequence entry.
+        Convert an AF3 protein, RNA or DNA entity to a Protenix sequence
+
+        Args:
+            seq_dict (dict): AF3 entity
+            entity_type (str): "protein", "rna" or "dna"
+
+        Returns:
+            Dict[str, Any]: Protenix sequence
         """
         sequence = seq_dict["sequence"]
         chain_ids = self.as_id_list(seq_dict.get("id"))
@@ -216,12 +223,15 @@ class ProtenixJson(AF3JsonConverter):
         self, bonded_atom_pairs: List[List[List[Union[str, int]]]]
     ) -> List[Dict[str, Any]]:
         """
-        Convert AF3 ``bondedAtomPairs`` that involve a ligand to Protenix
-        ``covalent_bonds``.
+        Convert AF3 bondedAtomPairs that involve a ligand to Protenix
+        covalent_bonds
 
-        Entities are numbered by AF3 sequence entry and copies by position in
-        that entry's ``id`` list; entity and position are written as strings,
-        as in the Protenix input documentation.
+        Args:
+            bonded_atom_pairs (List[List[List[Union[str, int]]]]): AF3 bonded
+                atom pairs
+
+        Returns:
+            List[Dict[str, Any]]: Protenix covalent bonds
         """
         bonds = self.entity_copy_bonds(bonded_atom_pairs)
         for bond in bonds:
@@ -233,9 +243,14 @@ class ProtenixJson(AF3JsonConverter):
         self, bonded_atom_pairs: List[List[List[Union[str, int]]]]
     ) -> List[Dict[str, Any]]:
         """
-        Convert AF3 ``bondedAtomPairs`` to Protenix atom-contact restraints
-        (``constraint.contact``), each atom given as
-        ``[entity, copy, position, atom_name]``.
+        Convert AF3 bondedAtomPairs to Protenix atom contact restraints
+
+        Args:
+            bonded_atom_pairs (List[List[List[Union[str, int]]]]): AF3 bonded
+                atom pairs
+
+        Returns:
+            List[Dict[str, Any]]: Protenix contacts
         """
         contacts = []
         for bond in self.entity_copy_bonds(bonded_atom_pairs):

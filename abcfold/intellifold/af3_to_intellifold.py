@@ -36,8 +36,7 @@ class Intellifoldjson(AF3JsonConverter):
         self.uses_msa = False
 
     def _prepare(self, af3: dict) -> None:
-        # ``convert`` hands us a private copy of the input, which is edited in
-        # place and returned as the output.
+        # A copy of the input, edited in place and returned as the output
         self._af3 = af3
         af3["modelSeeds"] = self.seeds
 
@@ -67,8 +66,12 @@ class Intellifoldjson(AF3JsonConverter):
             entity.setdefault("templates", [])
 
     def add_bonded_atom_pairs(self, bonded_atom_pairs: list) -> None:
-        # Read directly from the AF3 input, which is passed through unchanged.
-        pass
+        """
+        Bonded atom pairs are passed through in the AF3 input unchanged
+
+        Args:
+            bonded_atom_pairs (list): AF3 bonded atom pairs
+        """
 
     def build_output(self) -> Dict:
         self._af3["dialect"] = AF3_DIALECT

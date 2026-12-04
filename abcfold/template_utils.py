@@ -1,12 +1,3 @@
-"""
-Helpers for turning AF3 structural templates (inline ``mmcif`` or
-``mmcifPath``) into the files other predictors read.
-
-* ``write_template_cifs``: one .cif per template (Boltz, OpenFold3)
-* ``TemplateA3MStager``: normalised .cif files plus an hmmsearch-style A3M
-  aligning them to the query (Protenix, OpenDDE)
-"""
-
 import logging
 import re
 import uuid
@@ -21,18 +12,31 @@ DEFAULT_RELEASE_DATE = "2000-01-01"
 
 @dataclass
 class TemplateInfo:
-    """What ``normalise_template_cif`` learned about a template."""
+    """
+    Details of a template read by normalise_template_cif
 
-    pdb_id: Optional[str]  # real 4-character PDB ID, if the mmCIF has one
-    chain_id: Optional[str]  # first polymer chain
-    sequence: str  # one-letter sequence of that chain
-    release_date: str  # YYYY-MM-DD
+    Attributes:
+        pdb_id (Optional[str]): 4-character PDB ID, if the mmCIF has one
+        chain_id (Optional[str]): First polymer chain
+        sequence (str): One-letter sequence of that chain
+        release_date (str): Release date, YYYY-MM-DD
+    """
+
+    pdb_id: Optional[str]
+    chain_id: Optional[str]
+    sequence: str
+    release_date: str
 
 
 def template_mmcif_text(template: dict) -> Optional[str]:
     """
-    Return a template's mmCIF text: inline ``mmcif``, or the contents of
-    ``mmcifPath`` if that file exists.
+    Get a template's mmCIF, inline or from the file at mmcifPath
+
+    Args:
+        template (dict): AF3 template
+
+    Returns:
+        Optional[str]: The mmCIF text
     """
     if not isinstance(template, dict):
         return None
@@ -53,27 +57,22 @@ def normalise_template_cif(
     default_date: str = DEFAULT_RELEASE_DATE,
 ) -> Optional[TemplateInfo]:
     """
-    Write a cleaned-up copy of a template mmCIF that structure parsers accept.
-
-    mmCIFs written by BioPython (custom / mmseqs templates) carry only
-    ``_atom_site`` records, with no ``_entity`` / ``_struct_asym``. Boltz's and
-    Protenix's parsers look chains up by entity, so gemmi's ``setup_entities``
-    regenerates those records, and each polymer entity's sequence is backfilled
-    from its modelled residues (setup_entities leaves it empty).
+    Write a template mmCIF with the entity records Boltz and Protenix need.
+    mmCIFs written by BioPython (custom and mmseqs templates) only have
+    _atom_site records, so the entities are regenerated with gemmi and each
+    polymer entity's sequence is filled in from its residues
 
     Args:
         mmcif (str): mmCIF text
-        out_file (Path): Where to write the cleaned-up mmCIF
-        protenix_metadata (bool): Also add what Protenix's TemplateHitFeaturizer
-            needs: a release date (``_pdbx_audit_revision_history``) and
-            ``_chem_comp.type`` "peptide" entries. Fails if there is no polymer
-            chain.
+        out_file (Path): Path to write the mmCIF to
+        protenix_metadata (bool): Also add the release date and _chem_comp.type
+            records Protenix's template featurizer needs
         default_date (str): Release date (YYYY-MM-DD) used when the mmCIF has
             no PDB ID or revision history
 
     Returns:
-        Optional[TemplateInfo]: Details of the template, or None if it could not
-        be parsed (nothing is written in that case)
+        Optional[TemplateInfo]: The template details, or None if the mmCIF
+        could not be read
     """
     try:
         import gemmi
@@ -81,7 +80,6 @@ def normalise_template_cif(
         doc = gemmi.cif.read_string(mmcif)
         in_block = doc[0]
 
-        # Real 4-character PDB ID, if present (_entry.id or the data_ block)
         pdb_id: Optional[str] = None
         entry_val = in_block.find_value("_entry.id")
         for candidate in (
@@ -92,7 +90,6 @@ def normalise_template_cif(
                 pdb_id = candidate.lower()
                 break
 
-        # Earliest release date in the revision history
         rev_dates = [
             v.strip("'\" ")
             for v in in_block.find_values("_pdbx_audit_revision_history.revision_date")
@@ -161,18 +158,18 @@ def build_a3m_alignment(
     template_indices: Optional[List[int]] = None,
 ) -> Optional[Tuple[str, int, int]]:
     """
-    Build an hmmsearch-style A3M alignment string from AF3 index maps.
+    Build an hmmsearch-style A3M alignment from AF3 index maps. Without index
+    maps the sequences are aligned position by position
 
     Args:
-        query_seq (str): Target query protein sequence
-        tmpl_seq (str): Template polymer sequence
+        query_seq (str): Query protein sequence
+        tmpl_seq (str): Template sequence
         query_indices (Optional[List[int]]): 0-based aligned query indices
         template_indices (Optional[List[int]]): 0-based aligned template indices
 
     Returns:
-        Optional[Tuple[str, int, int]]: (aligned_seq, start_1based, end_1based),
-        or None if no valid aligned residues exist. Without index maps the
-        sequences are aligned position by position.
+        Optional[Tuple[str, int, int]]: (aligned sequence, 1-based start,
+        1-based end), or None if no residues are aligned
     """
     q_len = len(query_seq)
     t_len = len(tmpl_seq)
@@ -226,18 +223,17 @@ def write_template_cifs(
     create_files: bool = True,
 ) -> List[str]:
     """
-    Write each template's mmCIF to its own .cif file in a new folder.
+    Write each template's mmCIF to a .cif file in a new folder
 
     Args:
-        templates (list): AF3 template entries
-        working_dir (Path): Folder in which to create the template folder
-        normalise (bool): Clean the mmCIF up with ``normalise_template_cif``
-            (falling back to the original text if that fails)
+        templates (list): AF3 templates
+        working_dir (Path): Folder to create the template folder in
+        normalise (bool): Pass the mmCIF through normalise_template_cif,
+            writing it unchanged if that fails
         create_files (bool): If False, return the paths without writing
 
     Returns:
-        List[str]: Absolute paths of the .cif files, one per template with
-        mmCIF text (other entries are skipped)
+        List[str]: Paths of the .cif files
     """
     cif_paths: List[str] = []
     tmpl_dir = Path(working_dir) / f"templates_{uuid.uuid4().hex}"
@@ -258,22 +254,20 @@ def write_template_cifs(
 
 class TemplateA3MStager:
     """
-    Stage AF3 templates as normalised mmCIF files, named by PDB ID, plus an
-    hmmsearch-style A3M aligning each to the query, for Protenix-style
-    template loaders.
-
-    One stager is shared by all chains of a job so template IDs stay unique.
+    Write AF3 templates as mmCIF files named by PDB ID, plus an A3M aligning
+    them to the query, for Protenix and OpenDDE. Use one stager per job so
+    template IDs stay unique across chains
 
     Args:
-        mmcif_dir (Path): Folder for the mmCIF files (created when needed)
-        synthetic_id_prefix (str): Prefix of the IDs given to templates without
-            a usable PDB ID (e.g. "x" gives x000, x001, ...)
-        include_query (bool): Start the A3M with a ``>query`` record
+        mmcif_dir (Path): Folder for the mmCIF files
+        synthetic_id_prefix (str): ID prefix for templates without a usable PDB
+            ID, e.g. "x" gives x000, x001
+        include_query (bool): Start the A3M with a >query record
         header_tag (str): Text added to each A3M header before "mol:protein"
 
     Attributes:
-        release_dates (Dict[str, Dict[str, str]]): Template ID ->
-            {"release_date": YYYY-MM-DD}, for every template staged
+        release_dates (Dict[str, Dict[str, str]]): Release date of each
+            template ID
     """
 
     def __init__(
@@ -292,15 +286,15 @@ class TemplateA3MStager:
 
     def stage(self, query_seq: str, templates: list, a3m_path: Path) -> Optional[Path]:
         """
-        Stage one chain's templates and write their A3M to ``a3m_path``.
+        Write one chain's templates and their A3M
 
         Args:
-            query_seq (str): The chain's protein sequence
-            templates (list): AF3 template entries for the chain
-            a3m_path (Path): Where to write the A3M
+            query_seq (str): The chain's sequence
+            templates (list): AF3 templates for the chain
+            a3m_path (Path): Path to write the A3M to
 
         Returns:
-            Optional[Path]: ``a3m_path``, or None if no template could be staged
+            Optional[Path]: The A3M path, or None if no template was written
         """
         self.mmcif_dir.mkdir(parents=True, exist_ok=True)
 
@@ -310,8 +304,7 @@ class TemplateA3MStager:
             if not mmcif:
                 continue
 
-            # Write to a temporary name, then rename to the real PDB ID (or a
-            # synthetic ID if there is none, or it is already taken)
+            # Renamed to the PDB ID (or a synthetic ID) once it is known
             tmp_cif = self.mmcif_dir / f"_tmp_{uuid.uuid4().hex}.cif"
             info = normalise_template_cif(mmcif, tmp_cif, protenix_metadata=True)
             if info is None or info.chain_id is None:

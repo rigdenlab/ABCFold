@@ -41,21 +41,15 @@ class BoltzYaml(AF3Converter):
         return self._id_links
 
     def _write_template_cifs(self, templates: list) -> List[str]:
-        """Write AF3 templates to normalised .cif files for Boltz.
-
-        Boltz's ``parse_mmcif`` indexes gemmi ``structure.entities`` by subchain
-        id and aligns modeled residues against each polymer entity's
-        ``full_sequence``, so each template is normalised with
-        ``template_utils.normalise_template_cif`` (as in
-        ``affinity/boltzina_utils.py``).
+        """
+        Write AF3 templates to .cif files with the entity records Boltz's
+        parser needs
 
         Args:
-            templates (list): AF3-style template entries (``mmcif`` or
-                ``mmcifPath``)
+            templates (list): AF3 templates
 
         Returns:
-            List[str]: Paths to the .cif files, one per template with mmCIF
-            text (malformed/empty entries are skipped).
+            List[str]: Paths of the .cif files
         """
         return write_template_cifs(
             templates,

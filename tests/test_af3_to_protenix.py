@@ -328,3 +328,51 @@ def test_af3_to_protenix_templates(test_data):
                 counter += 1
         assert len(indices) == len(query_seq)
         assert indices == [-1] + t_idx
+
+
+def test_protenix_bonds_and_ligands():
+    input_params = {
+        "name": "glycan",
+        "modelSeeds": [1],
+        "sequences": [
+            {"protein": {"id": ["A", "B"], "sequence": "MKTNATR"}},
+            {"ligand": {"id": "C", "ccdCodes": ["NAG", "NAG"]}},
+            {"ligand": {"id": "D", "ccdCodes": ["MG"]}},
+        ],
+        "bondedAtomPairs": [
+            [["B", 4, "ND2"], ["C", 1, "C1"]],
+            [["C", 1, "O4"], ["C", 2, "C1"]],
+            [["A", 1, "CA"], ["B", 7, "CA"]],
+        ],
+    }
+    with tempfile.TemporaryDirectory() as temp_dir:
+        data = ProtenixJson(temp_dir).json_to_json(input_params)
+
+    assert data["sequences"][1] == {"ligand": {"ligand": "CCD_NAG_NAG", "count": 1}}
+    assert data["sequences"][2] == {"ion": {"ion": "CCD_MG", "count": 1}}
+    assert data["covalent_bonds"] == [
+        {"entity1": "1", "copy1": 2, "position1": "4", "atom1": "ND2",
+         "entity2": "2", "copy2": 1, "position2": "1", "atom2": "C1"},
+        {"entity1": "2", "copy1": 1, "position1": "1", "atom1": "O4",
+         "entity2": "2", "copy2": 1, "position2": "2", "atom2": "C1"},
+    ]
+    assert data["constraint"] == {
+        "contact": [
+            {"atom1": ["1", 1, 1, "CA"], "atom2": ["1", 2, 7, "CA"],
+             "max_distance": 6, "min_distance": 0}
+        ]
+    }
+
+
+def test_protenix_templates(test_data):
+    with tempfile.TemporaryDirectory() as temp_dir:
+        protenix_json = ProtenixJson(temp_dir)
+        data = protenix_json.json_to_json(test_data.test_inputA_template_json)
+
+        templates_path = Path(data["sequences"][0]["proteinChain"]["templatesPath"])
+        assert templates_path.exists()
+        assert protenix_json.template_mmcif_dir is not None
+        assert protenix_json.release_dates_path is not None
+        assert (protenix_json.template_mmcif_dir / "6bj9.cif").exists()
+        release_dates = json.loads(protenix_json.release_dates_path.read_text())
+        assert release_dates == {"6bj9": {"release_date": "2018-02-07"}}

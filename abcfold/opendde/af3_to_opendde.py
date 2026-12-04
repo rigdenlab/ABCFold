@@ -38,14 +38,18 @@ class OpenDDEjson(AF3JsonConverter):
 
     @property
     def template_mmcif_dir(self) -> Optional[Path]:
-        """Folder of staged template mmCIFs, or None if no templates."""
+        """
+        Folder of the template mmCIFs, or None if there are no templates
+        """
         if self._template_stager is None:
             return None
         return self._template_stager.mmcif_dir
 
     @property
     def release_dates(self) -> Dict[str, Dict[str, str]]:
-        """Release dates of the staged templates, keyed by template ID."""
+        """
+        Release date of each template
+        """
         if self._template_stager is None:
             return {}
         return self._template_stager.release_dates
@@ -110,7 +114,16 @@ class OpenDDEjson(AF3JsonConverter):
     def convert_bonded_atom_pairs(
         self, bonded_atom_pairs: List[List[List[Union[str, int]]]]
     ) -> List[Dict[str, Any]]:
-        """Convert AF3 ``bondedAtomPairs`` to OpenDDE ``covalent_bonds``."""
+        """
+        Convert AF3 bondedAtomPairs to OpenDDE covalent_bonds
+
+        Args:
+            bonded_atom_pairs (List[List[List[Union[str, int]]]]): AF3 bonded
+                atom pairs
+
+        Returns:
+            List[Dict[str, Any]]: OpenDDE covalent bonds
+        """
         return self.entity_copy_bonds(bonded_atom_pairs)
 
     def convert_component(self, seq_dict, entity_type) -> Dict[str, Any]:

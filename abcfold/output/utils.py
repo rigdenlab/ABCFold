@@ -493,6 +493,25 @@ def get_gap_indicies(*cif_objs) -> List[np.ndarray]:
     return indicies
 
 
+def get_gap_indicies_by_model(*cif_objs) -> Dict[int, np.ndarray]:
+    """
+    Get the gap indicies of each cif object, keyed by id() of the object, so
+    each model can be matched to its own indicies whatever order the models
+    are processed in
+
+    Args:
+        *cif_objs: Multiple cif objects
+
+    Returns:
+        Dict[int, np.ndarray]: id() of each cif object to its gap indicies,
+            with -1 representing gaps. Empty if there is nothing to align
+    """
+    indicies = get_gap_indicies(*cif_objs)
+    if len(indicies) == 0:
+        return {}
+    return {id(cif): idx for cif, idx in zip(cif_objs, indicies)}
+
+
 def interleave_repeated(lst, n, chain_no):
     indicies = []
     chunks = [lst[i : i + n] for i in range(0, len(lst), n)]  # noqa: E203
