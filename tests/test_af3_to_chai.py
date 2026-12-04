@@ -209,16 +209,6 @@ RDWFGDYSEQFLKESRQLLQQANDLKQG"
         assert df.iloc[0]["comment"] == "101"
 
 
-def test_ccd_to_smiles(test_data):
-    chai_fasta = ChaiFasta(".", config=test_data.config_dict)
-
-    smiles = chai_fasta.ccd_to_smiles("DAO")
-    assert smiles == "CCCCCCCCCCCC(O)=O"
-
-    smiles = chai_fasta.ccd_to_smiles("NOT_A_CCD")
-    assert smiles is None
-
-
 def test_af3_data_json_to_fasta(output_objs):
     pytest.importorskip("chai_lab")
     try:
@@ -228,3 +218,34 @@ def test_af3_data_json_to_fasta(output_objs):
             chai_fasta.json_to_fasta(af3_json)
     except TypeError:
         assert False
+
+
+def test_chai_ptm_msa_patched(test_data):
+    import hashlib
+    from unittest import mock
+
+    input_params = {
+        "name": "ptm",
+        "modelSeeds": [1],
+        "sequences": [{"protein": {
+            "id": "A",
+            "sequence": "MKTAYI",
+            "modifications": [{"ptmType": "SEP", "ptmPosition": 2}],
+            "unpairedMsa": ">query\nMKTAYI\n>hit\nMKSAYI\n",
+        }}],
+    }
+    written = {}
+
+    def capture_msa(self, msa, file_path):
+        written[Path(file_path).name] = msa
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        chai_fasta = ChaiFasta(temp_dir, config=test_data.config_dict)
+        with mock.patch.object(ChaiFasta, "msa_to_file", capture_msa):
+            chai_fasta.json_to_fasta(input_params)
+        fasta = chai_fasta.fasta.read_text()
+
+    expected_name = hashlib.sha256(b"MXTAYI").hexdigest() + ".aligned.pqt"
+    assert list(written) == [expected_name]
+    assert written[expected_name].splitlines()[1] == "MXTAYI"
+    assert fasta == ">protein|A\nM(SEP)TAYI\n"

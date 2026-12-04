@@ -57,6 +57,9 @@ def plot_plddt(
         "Protenix": px.colors.qualitative.Set3,
         "OpenFold3": px.colors.qualitative.Alphabet,
         "RosettaFold3": px.colors.qualitative.Bold,
+        "IntelliFold": px.colors.qualitative.Safe,
+        "OpenDDE": px.colors.qualitative.Pastel,
+        "ESMFold2": px.colors.qualitative.Vivid,
     }
 
     line_ranges: dict = {}

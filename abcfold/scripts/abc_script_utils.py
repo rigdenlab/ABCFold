@@ -366,6 +366,29 @@ def limit_json_msa_depth(
     return data
 
 
+def saved_input_dir(
+    output_dir: Union[str, Path], label: str, input_json: Union[str, Path]
+) -> Path:
+    """
+    Get the folder a predictor's input files are saved to with --save_input.
+    This is the folder its results are collected into, so the input files
+    never need moving
+
+    Args:
+        output_dir (Union[str, Path]): The abcfold output directory
+        label (str): Predictor folder prefix, e.g. "protenix"
+        input_json (Union[str, Path]): The AF3 input json
+
+    Returns:
+        Path: The folder
+    """
+    with open(input_json) as f:
+        name = json.load(f).get("name", "")
+    input_dir = Path(output_dir) / f"{label}_{name}"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    return input_dir
+
+
 def check_input_json(
     input_json: Union[str, Path],
     output_dir: Optional[Union[str, Path]] = None,

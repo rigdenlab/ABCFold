@@ -118,10 +118,40 @@ def setup_environments(args, config: dict) -> None:
         ensure_rosettafold_checkpoint(cache_path.joinpath(CHECKPOINT_NAME))
         env.run(generate_rosettafold_test_command(), quiet=True)
 
+    if getattr(args, "intellifold", False):
+        selected.append("IntelliFold")
+        logger.info("[dry-run] Setting up IntelliFold environment...")
+        from abcfold.intellifold.check_install import ensure_intellifold_env
+        from abcfold.intellifold.run_intellifold import \
+            generate_intellifold_test_command
+
+        env = ensure_intellifold_env(config=config)
+        env.run(generate_intellifold_test_command(), quiet=True)
+
+    if getattr(args, "opendde", False):
+        selected.append("OpenDDE")
+        logger.info("[dry-run] Setting up OpenDDE environment...")
+        from abcfold.opendde.check_install import ensure_opendde_env
+        from abcfold.opendde.run_opendde import generate_opendde_test_command
+
+        env = ensure_opendde_env(config=config)
+        env.run(generate_opendde_test_command(), quiet=True)
+
+    if getattr(args, "esmfold2", False):
+        selected.append("ESMFold2")
+        logger.info("[dry-run] Setting up ESMFold2 environment...")
+        from abcfold.esmfold2.check_install import ensure_esmfold2_env
+        from abcfold.esmfold2.run_esmfold2 import \
+            generate_esmfold2_test_command
+
+        env = ensure_esmfold2_env(config=config)
+        env.run(generate_esmfold2_test_command(), quiet=True)
+
     if not selected:
         logger.warning(
             "[dry-run] No predictors selected -- nothing to set up. Pass one or "
-            "more of -a/-b/-c/-p/-o/-r to choose which environments to build."
+            "more of -a/-b/-c/-p/-o/-r/-i/-d/-e to choose which environments "
+            "to build."
         )
         return
 
@@ -151,6 +181,9 @@ def main() -> None:
     from abcfold.argparse_utils import (alphafold_argparse_util,
                                         boltz_argparse_util,
                                         chai_argparse_util,
+                                        esmfold2_argparse_util,
+                                        intellifold_argparse_util,
+                                        opendde_argparse_util,
                                         openfold_argparse_util,
                                         protenix_argparse_util,
                                         rosettafold_argparse_util)
@@ -193,6 +226,9 @@ def main() -> None:
     parser = openfold_argparse_util(parser)
     parser = protenix_argparse_util(parser)
     parser = rosettafold_argparse_util(parser)
+    parser = intellifold_argparse_util(parser)
+    parser = opendde_argparse_util(parser)
+    parser = esmfold2_argparse_util(parser)
     args = parser.parse_args()
 
     setup_environments(args, rt_config)

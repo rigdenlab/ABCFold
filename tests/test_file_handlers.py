@@ -245,6 +245,9 @@ def test_ligand_plddt_with_and_without_ligand(test_data):
             pae_obj, score_obj, tmp_dir,
         )
         assert data_with["ligand_plddt"] == f"C:{c_only:.2f},D:{d_only:.2f}"
+        # ipSAE is split into polymer pairs and pairs involving a ligand
+        assert data_with["ipsae_score"] == "AB:0.7546"
+        assert data_with["ligand_ipsae_score"] == "AC:0.6482,BD:0.6344"
 
         # Per-ligand scores are still all reported even when affinity_scores
         # targets a single ligand chain
@@ -267,3 +270,4 @@ def test_ligand_plddt_with_and_without_ligand(test_data):
             pae_obj, score_obj, tmp_dir,
         )
         assert data_without["ligand_plddt"] == ""
+        assert data_without["ligand_ipsae_score"] == ""

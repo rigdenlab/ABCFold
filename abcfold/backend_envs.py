@@ -139,7 +139,8 @@ class MicromambaEnv:
     def run(self,
             command: list[str],
             capture_output: bool = False,
-            quiet: bool = False) -> Optional[str]:
+            quiet: bool = False,
+            env: Optional[dict] = None) -> Optional[str]:
         cmd = [self.micromamba, "run", "-n", self.env_name, *command]
 
         if capture_output or quiet:
@@ -149,6 +150,7 @@ class MicromambaEnv:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                env=env,
             ) as proc:
                 if proc.stdout is None:
                     return None
@@ -176,7 +178,7 @@ class MicromambaEnv:
 
         else:
             # Quiet is False and capture_output is False → just run
-            subprocess.check_call(cmd)
+            subprocess.check_call(cmd, env=env)
             return None
 
     def remove(self):

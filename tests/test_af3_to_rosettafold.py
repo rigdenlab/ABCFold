@@ -159,3 +159,25 @@ def test_rosettafold_write_json(test_data):
 
 
         assert written_data == reference
+
+
+def test_rosettafold_ptm_msa_patched():
+    input_params = {
+        "name": "ptm",
+        "modelSeeds": [1],
+        "sequences": [{"protein": {
+            "id": ["A", "B"],
+            "sequence": "MKTAYI",
+            "modifications": [{"ptmType": "SEP", "ptmPosition": 2},
+                              {"ptmType": "TPO", "ptmPosition": 3}],
+            "unpairedMsa": ">query\nMKTAYI\n>hit\nMKSAYI\n",
+        }}],
+    }
+    with tempfile.TemporaryDirectory() as temp_dir:
+        data = Rosettafoldjson(temp_dir).json_to_json(input_params)
+
+        for component in data["components"]:
+            assert component["seq"] == "M(SEP)(TPO)AYI"
+            msa_lines = Path(component["msa_path"]).read_text().splitlines()
+            assert msa_lines[1] == "MXXAYI"
+            assert msa_lines[3] == "MKSAYI"

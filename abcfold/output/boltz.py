@@ -73,17 +73,6 @@ class BoltzOutput:
         new_parent = parent_dir / f"boltz_{self.name}"
         new_parent.mkdir(parents=True, exist_ok=True)
 
-        if self.save_input:
-            boltz_yaml = list(parent_dir.glob("*.yaml"))[0]
-            if boltz_yaml.exists():
-                boltz_yaml.rename(new_parent / "boltz_input.yaml")
-
-            boltz_msas = list(parent_dir.glob("*.a3m"))
-            if boltz_msas:
-                for boltz_msa in boltz_msas:
-                    if boltz_msa.exists():
-                        boltz_msa.rename(new_parent / boltz_msa.name)
-
         new_output_dirs = []
         for output_dir in self.output_dirs:
             if output_dir.name.startswith("boltz_results_"):
@@ -246,7 +235,7 @@ class BoltzOutput:
                     cif_file,
                 )
 
-                out_name = pae_file.pathway
+                out_name = pae_file.pathway.with_suffix(".json")
 
                 pae.to_file(out_name)
 

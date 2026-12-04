@@ -9,13 +9,16 @@ import tempfile
 import webbrowser
 from pathlib import Path
 from textwrap import dedent
-from typing import Any, Dict, List, Union
+from typing import Any, Dict, List, Tuple, Union
 
 from abcfold.alphafold3.run_alphafold3 import run_alphafold3
 from abcfold.argparse_utils import (alphafold_argparse_util,
                                     boltz_argparse_util, chai_argparse_util,
                                     custom_template_argpase_util,
+                                    esmfold2_argparse_util,
+                                    intellifold_argparse_util,
                                     main_argpase_util, mmseqs2_argparse_util,
+                                    opendde_argparse_util,
                                     openfold_argparse_util,
                                     prediction_argparse_util,
                                     protenix_argparse_util,
@@ -30,12 +33,16 @@ from abcfold.html.html_utils import (PORT, NoCacheHTTPRequestHandler,
 from abcfold.output.alphafold3 import AlphafoldOutput
 from abcfold.output.boltz import BoltzOutput
 from abcfold.output.chai import ChaiOutput
+from abcfold.output.esmfold2 import Esmfold2Output
 from abcfold.output.file_handlers import superpose_models
+from abcfold.output.intellifold import IntellifoldOutput
+from abcfold.output.opendde import OpenDDEOutput
 from abcfold.output.openfold3 import OpenfoldOutput
 from abcfold.output.protenix import ProtenixOutput
 from abcfold.output.rosettafold3 import RosettafoldOutput
-from abcfold.output.utils import (get_gap_indicies, insert_none_by_minus_one,
-                                  make_dummy_m8_file, verify_config_file)
+from abcfold.output.utils import (get_gap_indicies_by_model,
+                                  insert_none_by_minus_one, make_dummy_m8_file,
+                                  verify_config_file)
 from abcfold.scripts.abc_script_utils import (check_input_json,
                                               limit_json_msa_depth, make_dir,
                                               make_dummy_af3_db, setup_logger)
@@ -50,7 +57,8 @@ PLOTS_DIR = ".plots"
 
 ModelOutput = Union[
     AlphafoldOutput, BoltzOutput, ChaiOutput,
-    ProtenixOutput, OpenfoldOutput, RosettafoldOutput
+    ProtenixOutput, OpenfoldOutput, RosettafoldOutput,
+    IntellifoldOutput, OpenDDEOutput, Esmfold2Output,
 ]
 
 
@@ -91,6 +99,13 @@ def run(args, config, defaults, config_file):
     af3_sif = args.af3_sif_path
     if af3_sif is not None and af3_sif != defaults.get("af3_sif_path"):
         config.set("Sif_paths", "af3_sif_path", af3_sif)
+        updated_config = True
+    intellifold_weights = getattr(args, "intellifold_weights", None)
+    if (
+        intellifold_weights is not None
+        and intellifold_weights != defaults.get("intellifold_weights")
+    ):
+        config.set("Weights", "intellifold_weights", intellifold_weights)
         updated_config = True
     if updated_config:
         with open(config_file, "w") as f:
@@ -322,6 +337,70 @@ def run(args, config, defaults, config_file):
 
             successful_runs.append(rosettafold_success)
 
+        if args.intellifold:
+            from abcfold.intellifold.run_intellifold import run_intellifold
+
+            intellifold_success = run_intellifold(
+                input_json=run_json,
+                output_dir=args.output_dir,
+                save_input=args.save_input,
+                number_of_models=args.number_of_models,
+                config=rt_config
+            )
+
+            if intellifold_success:
+                intellifold_output_dirs = list(
+                    args.output_dir.glob("intellifold_results*")
+                )
+                io_ = IntellifoldOutput(
+                    intellifold_output_dirs, input_params, name, args.save_input
+                )
+                outputs.append(io_)
+
+            successful_runs.append(intellifold_success)
+
+        if args.opendde:
+            from abcfold.opendde.run_opendde import run_opendde
+
+            opendde_success = run_opendde(
+                input_json=run_json,
+                output_dir=args.output_dir,
+                save_input=args.save_input,
+                number_of_models=args.number_of_models,
+                config=rt_config
+            )
+
+            if opendde_success:
+                opendde_output_dirs = list(args.output_dir.glob("opendde_results*"))
+                do = OpenDDEOutput(
+                    opendde_output_dirs, input_params, name, args.save_input
+                )
+                outputs.append(do)
+
+            successful_runs.append(opendde_success)
+
+        if args.esmfold2:
+            from abcfold.esmfold2.run_esmfold2 import run_esmfold2
+
+            esmfold2_success = run_esmfold2(
+                input_json=run_json,
+                output_dir=args.output_dir,
+                save_input=args.save_input,
+                number_of_models=args.number_of_models,
+                config=rt_config
+            )
+
+            if esmfold2_success:
+                esmfold2_output_dirs = list(
+                    args.output_dir.glob("esmfold2_results*")
+                )
+                eo = Esmfold2Output(
+                    esmfold2_output_dirs, input_params, name, args.save_input
+                )
+                outputs.append(eo)
+
+            successful_runs.append(esmfold2_success)
+
         if args.no_visuals:
             logger.info("Visuals disabled")
             return
@@ -342,8 +421,7 @@ def run(args, config, defaults, config_file):
             for cif_list in get_all_cif_files(outputs).values()
             for cif_file in cif_list
         ]
-        indicies = get_gap_indicies(*cif_models)
-        index_counter = 0
+        gap_indices = get_gap_indicies_by_model(*cif_models)
 
         ligand_chain = getattr(args, "ligand_chain", None)
         affinity_scores: Dict[str, Dict[str, Any]] = {}
@@ -377,11 +455,10 @@ def run(args, config, defaults, config_file):
                         score_file = ao.output[seed][idx]["summary"]
                         plddt = model.residue_plddts
                         pae = ao.output[seed][idx]["af3_pae"]
-                        if len(indicies) > 0:
+                        if id(model) in gap_indices:
                             plddt = insert_none_by_minus_one(
-                                indicies[index_counter], plddt
+                                gap_indices[id(model)], plddt
                             )
-                        index_counter += 1
                         model_data = get_model_data(
                             model,
                             plot_dict,
@@ -406,11 +483,10 @@ def run(args, config, defaults, config_file):
                         score_file = bo.output[seed][idx]["json"]
                         plddt = model.residue_plddts
                         pae = bo.output[seed][idx]["af3_pae"]
-                        if len(indicies) > 0:
+                        if id(model) in gap_indices:
                             plddt = insert_none_by_minus_one(
-                                indicies[index_counter], plddt
+                                gap_indices[id(model)], plddt
                             )
-                        index_counter += 1
                         model_data = get_model_data(
                             model,
                             plot_dict,
@@ -436,11 +512,10 @@ def run(args, config, defaults, config_file):
                             score_file = co.output[seed][idx]["scores"]
                             plddt = model.residue_plddts
                             pae = co.output[seed][idx]["af3_pae"]
-                            if len(indicies) > 0:
+                            if id(model) in gap_indices:
                                 plddt = insert_none_by_minus_one(
-                                    indicies[index_counter], plddt
+                                    gap_indices[id(model)], plddt
                                 )
-                            index_counter += 1
                             model_data = get_model_data(
                                 model,
                                 plot_dict,
@@ -466,11 +541,10 @@ def run(args, config, defaults, config_file):
                             score_file = oo.output[seed][idx]["scores"]
                             plddt = model.residue_plddts
                             pae = oo.output[seed][idx]["af3_pae"]
-                            if len(indicies) > 0:
+                            if id(model) in gap_indices:
                                 plddt = insert_none_by_minus_one(
-                                    indicies[index_counter], plddt
+                                    gap_indices[id(model)], plddt
                                 )
-                            index_counter += 1
                             model_data = get_model_data(
                                 model,
                                 plot_dict,
@@ -496,11 +570,10 @@ def run(args, config, defaults, config_file):
                             score_file = po.output[seed][idx]["scores"]
                             plddt = model.residue_plddts
                             pae = po.output[seed][idx]["af3_pae"]
-                            if len(indicies) > 0:
+                            if id(model) in gap_indices:
                                 plddt = insert_none_by_minus_one(
-                                    indicies[index_counter], plddt
+                                    gap_indices[id(model)], plddt
                                 )
-                            index_counter += 1
                             model_data = get_model_data(
                                 model,
                                 plot_dict,
@@ -526,11 +599,10 @@ def run(args, config, defaults, config_file):
                             score_file = ro.output[seed][idx]["scores"]
                             plddt = model.residue_plddts
                             pae = ro.output[seed][idx]["af3_pae"]
-                            if len(indicies) > 0:
+                            if id(model) in gap_indices:
                                 plddt = insert_none_by_minus_one(
-                                    indicies[index_counter], plddt
+                                    gap_indices[id(model)], plddt
                                 )
-                            index_counter += 1
                             model_data = get_model_data(
                                 model,
                                 plot_dict,
@@ -544,13 +616,52 @@ def run(args, config, defaults, config_file):
                             )
                             rosettafold_models["models"].append(model_data)
 
+        # Backends added after RosettaFold3 all expose the same seed/sample
+        # output shape, so they are collected in one pass.
+        extra_models: Dict[str, List[Dict[str, Any]]] = {"models": []}
+        extra_runs: List[Tuple[ModelOutput, str]] = []
+        if args.intellifold and intellifold_success:
+            extra_runs.append((io_, "IntelliFold"))
+        if args.opendde and opendde_success:
+            extra_runs.append((do, "OpenDDE"))
+        if args.esmfold2 and esmfold2_success:
+            extra_runs.append((eo, "ESMFold2"))
+
+        for run_output, program in extra_runs:
+            programs_run.append(program)
+            for seed in run_output.output.keys():
+                for idx in run_output.output[seed].keys():
+                    if idx < 0:
+                        continue
+                    model = run_output.output[seed][idx]["cif"]
+                    model.check_clashes()
+                    score_file = run_output.output[seed][idx]["scores"]
+                    plddt = model.residue_plddts
+                    pae = run_output.output[seed][idx]["af3_pae"]
+                    if id(model) in gap_indices:
+                        plddt = insert_none_by_minus_one(
+                            gap_indices[id(model)], plddt
+                        )
+                    model_data = get_model_data(
+                        model,
+                        plot_dict,
+                        program,
+                        plddt,
+                        pae,
+                        score_file,
+                        args.output_dir,
+                        affinity_scores=affinity_scores,
+                    )
+                    extra_models["models"].append(model_data)
+
         combined_models = (
             alphafold_models["models"] +
             boltz_models["models"] +
             chai_models["models"] +
             openfold_models["models"] +
             protenix_models["models"] +
-            rosettafold_models["models"]
+            rosettafold_models["models"] +
+            extra_models["models"]
         )
 
         # Make the output directory for the models
@@ -570,6 +681,12 @@ def run(args, config, defaults, config_file):
                 output_name = "protenix_model_" + model["model_id"][-1] + ".cif"
             elif model["model_source"] == "RosettaFold3":
                 output_name = "rosettafold_model_" + model["model_id"][-1] + ".cif"
+            elif model["model_source"] == "IntelliFold":
+                output_name = "intellifold_model_" + model["model_id"][-1] + ".cif"
+            elif model["model_source"] == "OpenDDE":
+                output_name = "opendde_model_" + model["model_id"][-1] + ".cif"
+            elif model["model_source"] == "ESMFold2":
+                output_name = "esmfold2_model_" + model["model_id"][-1] + ".cif"
             shutil.copy(
                 cif_file,
                 args.output_dir.joinpath("output_models").joinpath(output_name),
@@ -705,6 +822,9 @@ def main():
     parser = openfold_argparse_util(parser)
     parser = protenix_argparse_util(parser)
     parser = rosettafold_argparse_util(parser)
+    parser = intellifold_argparse_util(parser)
+    parser = opendde_argparse_util(parser)
+    parser = esmfold2_argparse_util(parser)
     parser = mmseqs2_argparse_util(parser)
     parser = custom_template_argpase_util(parser)
     parser = prediction_argparse_util(parser)

@@ -9,9 +9,9 @@ def test_af3_to_boltz(test_data):
     with tempfile.TemporaryDirectory() as temp_dir:
         boltz_yaml = BoltzYaml(temp_dir)
 
-        yaml_string_multi = boltz_yaml.json_to_yaml(test_data.test_inputAB_json)
-
-        yaml_string_multi = yaml_string_multi.split("\n")
+        yaml_string_multi = boltz_yaml.json_to_yaml(
+            test_data.test_inputAB_json
+        ).split("\n")
 
         assert yaml_string_multi[0] == "version: 1"
         assert yaml_string_multi[1] == "sequences:"
@@ -32,8 +32,9 @@ def test_af3_to_boltz(test_data):
 "CC(=O)OC1C[NH+]2CCC1CC2"'
         )
 
-        yaml_string_bonds = boltz_yaml.json_to_yaml(test_data.test_inputA_json)
-        yaml_string_bonds = yaml_string_bonds.split("\n")
+        yaml_string_bonds = boltz_yaml.json_to_yaml(
+            test_data.test_inputA_json
+        ).split("\n")
 
         assert yaml_string_bonds[0] == "version: 1"
         assert yaml_string_bonds[1] == "sequences:"
@@ -50,8 +51,7 @@ ELAMIGRLFAQDAELYADIIMDKSENLAVIETLKQTYDEALTFFENNDRQGFIDAFHKVRDWFGDYSEQFLKESRQLLQQ
         with open(test_data.test_inputAB_json, "r") as f:
             json_dict = json.load(f)
 
-        yaml_string = boltz_yaml.json_to_yaml(json_dict)
-        yaml_string = yaml_string.split("\n")
+        yaml_string = boltz_yaml.json_to_yaml(json_dict).split("\n")
 
         assert yaml_string[0] == "version: 1"
         assert yaml_string[1] == "sequences:"
@@ -213,8 +213,7 @@ def test_extra_ligand_ids():
 
     with tempfile.TemporaryDirectory() as temp_dir:
         boltz_yaml = BoltzYaml(temp_dir)
-        yaml_string = boltz_yaml.json_to_yaml(difficult_params)
-        yaml_string = yaml_string.split("\n")
+        yaml_string = boltz_yaml.json_to_yaml(difficult_params).split("\n")
 
         assert yaml_string[0] == "version: 1"
         assert yaml_string[1] == "sequences:"

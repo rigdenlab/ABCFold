@@ -1,2 +1,3 @@
 recursive-include abcfold *.js *.css *.html *.svg *.png *.jinja2
 recursive-include abcfold/plots/pae-viewer-main/src/templates *.tpl
+include abcfold/vendor/ipsae2/LICENSE abcfold/vendor/ipsae2/SOURCE.md
