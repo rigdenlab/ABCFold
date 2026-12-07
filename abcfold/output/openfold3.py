@@ -74,17 +74,6 @@ class OpenfoldOutput:
         new_parent = parent_dir / f"openfold_{self.name}"
         new_parent.mkdir(parents=True, exist_ok=True)
 
-        if self.save_input:
-            openfold_json = list(parent_dir.glob("*.json"))[0]
-            if openfold_json.exists():
-                openfold_json.rename(new_parent / "openfold_input.json")
-
-            openfold_msas = list(parent_dir.glob("*/*.a3m"))
-            if openfold_msas:
-                for openfold_msa in openfold_msas:
-                    if openfold_msa.exists():
-                        openfold_msa.rename(new_parent / openfold_msa.name)
-
         new_output_dirs = []
         for output_dir in self.output_dirs:
             # "openfold_results" is the current (single multi-seed run)

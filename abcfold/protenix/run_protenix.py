@@ -8,6 +8,7 @@ from typing import Optional, Union
 from abcfold.protenix.af3_to_protenix import ProtenixJson
 from abcfold.protenix.check_install import (ensure_protenix_checkpoint,
                                             ensure_protenix_env)
+from abcfold.scripts.abc_script_utils import saved_input_dir
 
 logger = logging.getLogger("logger")
 
@@ -63,8 +64,8 @@ def run_protenix(
     with tempfile.TemporaryDirectory() as temp_dir:
         working_dir = Path(temp_dir)
         if save_input:
-            logger.info("Saving input json file and msa to the output directory")
-            working_dir = output_dir
+            working_dir = saved_input_dir(output_dir, "protenix", input_json)
+            logger.info("Saving input files to %s", working_dir)
 
         protenix_json = ProtenixJson(working_dir)
         protenix_json.json_to_json(input_json)

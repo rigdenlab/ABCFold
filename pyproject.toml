@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "abcfold"
-version = "1.1.7"
-description = "Tool to run & compare AlphaFold3, Boltz, Chai-1, OpenFold3, Protenix and RosettaFold3"
+version = "1.2.0"
+description = "Tool to run & compare AlphaFold3, Boltz, Chai-1, OpenFold3, Protenix, RosettaFold3, IntelliFold, OpenDDE and ESMFold2"
 readme = "README.md"
 license = { text = "BSD License" }
 authors = [
@@ -36,6 +36,7 @@ dependencies = [
     "pyarrow==19.0.1",
     "reactifptm",
     "gemmi",
+    "scipy",
 ]
 
 [project.urls]
@@ -51,6 +52,9 @@ packages = [
     "abcfold.protenix",
     "abcfold.openfold3",
     "abcfold.rosettafold3",
+    "abcfold.intellifold",
+    "abcfold.opendde",
+    "abcfold.esmfold2",
     "abcfold.html",
     "abcfold.output",
     "abcfold.plots",
@@ -64,6 +68,8 @@ packages = [
     "abcfold.plots.pae-viewer-main.standalone.js",
     "abcfold.plots.pae-viewer-main.standalone.libs",
     "abcfold.scripts",
+    "abcfold.vendor",
+    "abcfold.vendor.ipsae2",
 
 ]
 include-package-data = true
@@ -75,7 +81,6 @@ abcfold = ["data/config.ini"]
 abcfold = "abcfold.abcfold:main"
 mmseqs2msa = "abcfold.scripts.add_mmseqs_msa:main"
 custom_templates = "abcfold.scripts.add_custom_template:main"
-ipsae = "abcfold.scripts.ipsae:main"
 boltz_affinity = "abcfold.scripts.boltz_affinity:main"
 
 [tool.flake8]
@@ -84,6 +89,7 @@ extend-ignore = ["E203"]
 
 [tool.ruff]
 line-length = 88
+extend-exclude = ["abcfold/vendor"]
 select = ["E", "F", "W"]
 
 [tool.mypy]
@@ -93,7 +99,7 @@ ignore_missing_imports = true
 check_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["abcfold.scripts.ipsae", "abcfold.scripts.add_mmseqs2_msa", "abcfold.tests.conftest"]
+module = ["abcfold.vendor.*", "abcfold.scripts.add_mmseqs2_msa", "abcfold.tests.conftest"]
 ignore_errors = true
 
 [[tool.mypy.overrides]]

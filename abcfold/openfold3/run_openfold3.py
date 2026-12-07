@@ -8,6 +8,7 @@ from abcfold.openfold3.af3_to_openfold3 import OpenfoldJson
 from abcfold.openfold3.check_install import (CHECKPOINT_NAME,
                                              ensure_openfold_checkpoint,
                                              ensure_openfold_env)
+from abcfold.scripts.abc_script_utils import saved_input_dir
 
 logger = logging.getLogger("logger")
 
@@ -80,8 +81,8 @@ def run_openfold(
     with tempfile.TemporaryDirectory() as temp_dir:
         working_dir = Path(temp_dir)
         if save_input:
-            logger.info("Saving input yaml file and msa to the output directory")
-            working_dir = output_dir
+            working_dir = saved_input_dir(output_dir, "openfold", input_json)
+            logger.info("Saving input files to %s", working_dir)
 
         openfold_json = OpenfoldJson(working_dir)
         openfold_json.json_to_json(input_json)

@@ -50,14 +50,19 @@ Vue.component('abc-table', {
                 { key: 'iptm_score', label: 'ipTM score',
                   title: 'The ipTM score of the model' },
                 { key: 'ipsae_score', label: 'ipSAE', type: 'scores',
-                  title: 'The best ipSAE (interaction prediction Score from '
-                       + 'Aligned Errors) d0res_asym score for each interface' },
+                  title: 'The ipSAE (interaction prediction Score from '
+                       + 'Aligned Errors) score from ipSAE2 for each pair of '
+                       + 'chains in contact, excluding ligands' },
                 { key: 'reactifptm_score', label: 'reactifPTM', type: 'scores',
                   title: 'The best reactifPTM (interface pTM over residues in '
                        + 'contact) for each interface' },
                 { key: 'ligand_plddt', label: 'Ligand pLDDT', type: 'scores',
                   title: 'The average pLDDT score for each ligand chain in '
                        + 'the model' },
+                { key: 'ligand_ipsae_score', label: 'Ligand ipSAE',
+                  type: 'scores',
+                  title: 'The ipSAE score from ipSAE2 for each ligand in '
+                       + 'contact with another chain' },
                 { key: 'affinity_pred_value',
                   label: 'Boltz-2 affinity', type: 'decimal',
                   decimals: 3,
@@ -152,6 +157,12 @@ Vue.component('abc-table', {
                     return 'btn-source5';
                 case 'RosettaFold3':
                     return 'btn-source6';
+                case 'IntelliFold':
+                    return 'btn-source7';
+                case 'OpenDDE':
+                    return 'btn-source8';
+                case 'ESMFold2':
+                    return 'btn-source9';
                 default:
                     return 'btn-default';
             }

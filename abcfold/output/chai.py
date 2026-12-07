@@ -70,16 +70,6 @@ class ChaiOutput:
         new_parent = parent_dir / f"chai1_{self.name}"
         new_parent.mkdir(parents=True, exist_ok=True)
 
-        if self.save_input:
-            chai_fasta = parent_dir / "chai1.fasta"
-            if chai_fasta.exists():
-                chai_fasta.rename(new_parent / "chai1.fasta")
-            chai_msas = list(parent_dir.glob("*.aligned.pqt"))
-            if chai_msas:
-                for chai_msa in chai_msas:
-                    if chai_msa.exists():
-                        chai_msa.rename(new_parent / chai_msa.name)
-
         new_output_dirs = []
         for output_dir in self.output_dirs:
             if output_dir.name.startswith("chai_output_"):
@@ -210,7 +200,7 @@ class ChaiOutput:
                     cif_file,
                 )
 
-                out_name = pae_file.pathway
+                out_name = pae_file.pathway.with_suffix(".json")
 
                 pae.to_file(out_name)
 
@@ -253,6 +243,8 @@ class ChaiOutput:
 
         """
 
-        cif_file.relabel_chains(self.input_fasta.chain_ids)
+        cif_file.relabel_chains(
+            [str(chain_id) for chain_id in self.input_fasta.chain_ids]
+        )
         cif_file.to_file(cif_file.pathway)
         return CifFile(cif_file.pathway, self.input_params)

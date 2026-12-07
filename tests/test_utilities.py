@@ -178,3 +178,49 @@ def test_limit_json_msa_depth_from_path():
         # path is read, truncated, and inlined
         assert prot["unpairedMsa"].count(">") == 2
         assert "unpairedMsaPath" not in prot
+
+
+def test_saved_input_dir():
+    from abcfold.scripts.abc_script_utils import saved_input_dir
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        input_json = Path(temp_dir) / "abc_input.json"
+        input_json.write_text(json.dumps({"name": "job1", "sequences": []}))
+
+        input_dir = saved_input_dir(temp_dir, "protenix", input_json)
+
+        assert input_dir == Path(temp_dir) / "protenix_job1"
+        assert input_dir.is_dir()
+
+
+def test_gap_indicies_by_model(test_data):
+    import shutil
+
+    from abcfold.output.utils import (get_gap_indicies_by_model,
+                                      insert_none_by_minus_one)
+
+    af3_dir = Path(test_data.test_inputA_json).parent / "alphafold3_6BJ9"
+    with open(af3_dir / "6bj9_data.json") as f:
+        input_params = json.load(f)
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        cif_paths = []
+        for i, sample in enumerate(["seed-1_sample-0", "seed-1_sample-1"]):
+            src = af3_dir / sample / "model.cif"
+            cif_paths.append(shutil.copy(src, Path(temp_dir) / f"model_{i}.cif"))
+        models = [CifFile(path, input_params) for path in cif_paths]
+
+        # Remove half the atoms of one ligand from the second model
+        chain = [c for c in models[1].get_chains() if models[1].check_ligand(c)][0]
+        atoms = [(residue, atom) for residue in chain for atom in residue]
+        for residue, atom in atoms[len(atoms) // 2:]:
+            residue.detach_child(atom.id)
+
+        gap_indicies = get_gap_indicies_by_model(*models)
+
+        # Each model's indicies match its own pLDDTs, in any order
+        for model in reversed(models):
+            plddts = model.residue_plddts
+            aligned = insert_none_by_minus_one(gap_indicies[id(model)], plddts)
+            assert len([x for x in aligned if x is not None]) == len(plddts)
+        assert len(gap_indicies[id(models[0])]) == len(gap_indicies[id(models[1])])

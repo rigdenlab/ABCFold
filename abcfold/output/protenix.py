@@ -70,17 +70,6 @@ class ProtenixOutput:
         new_parent = parent_dir / f"protenix_{self.name}"
         new_parent.mkdir(parents=True, exist_ok=True)
 
-        if self.save_input:
-            protenix_json = list(parent_dir.glob("*.json"))[0]
-            if protenix_json.exists():  # check this works
-                protenix_json.rename(new_parent / "protenix_input.json")
-
-            protenix_msas = list(parent_dir.glob("*/*.a3m"))
-            if protenix_msas:
-                for protenix_msa in protenix_msas:
-                    if protenix_msa.exists():
-                        protenix_msa.rename(new_parent / protenix_msa.name)
-
         new_output_dirs = []
         for output_dir in self.output_dirs:
             if output_dir.name.startswith("protenix_results_"):
@@ -225,7 +214,7 @@ class ProtenixOutput:
         """
 
         cif_file.relabel_chains(
-            list(self.json_input_obj.chain_ids.keys())
+            [str(chain_id) for chain_id in self.json_input_obj.chain_ids]
         )
         return cif_file
 

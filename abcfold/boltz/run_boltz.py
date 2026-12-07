@@ -6,6 +6,7 @@ from typing import Optional, Union
 
 from abcfold.boltz.af3_to_boltz import BoltzYaml
 from abcfold.boltz.check_install import ensure_boltz_env
+from abcfold.scripts.abc_script_utils import saved_input_dir
 
 logger = logging.getLogger("logger")
 
@@ -50,8 +51,8 @@ def run_boltz(
     with tempfile.TemporaryDirectory() as temp_dir:
         working_dir = Path(temp_dir)
         if save_input:
-            logger.info("Saving input yaml file and msa to the output directory")
-            working_dir = output_dir
+            working_dir = saved_input_dir(output_dir, "boltz", input_json)
+            logger.info("Saving input files to %s", working_dir)
 
         boltz_yaml = BoltzYaml(working_dir, template_threshold=template_threshold)
         boltz_yaml.json_to_yaml(input_json)
