@@ -302,6 +302,12 @@ def main():
 
     defaults = {}
     config_file = Path(config_args.config_file)
+    explicit_config = "--config-file" in " ".join(sys.argv)
+    if stage is not None and explicit_config and not config_file.exists():
+        # A missing file named on the command line is an error (in a
+        # container it usually means the folder is not mounted).
+        logger.error("Config file not found: %s", config_file)
+        sys.exit(2)
     default_config_file = Path(__file__).parent.joinpath("data", "config.ini")
     config = read_config(config_file, default_config_file, persist=stage is None)
     for section in config.sections():
