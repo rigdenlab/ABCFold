@@ -144,13 +144,18 @@ build_context() {
 }
 
 do_build() {
-    local n="$1" sif backend=""; sif="$(sif_of "$n")"
+    local n="$1" sif backend="" base_arg=()
+    sif="$(sif_of "$n")"
     need_image "$n" || return 0
-    [[ "$n" != "core" ]] && backend="$n"
+    if [[ "$n" == "core" ]]; then
+        base_arg=(--build-arg "BASE_IMAGE=ubuntu:22.04")   # no CUDA needed
+    else
+        backend="$n"
+    fi
     build_context
     echo "[$n] building $sif from containers/abcfold.def (this can take 10-40 min)"
     (cd "$BUILD_CTX" && "$ENGINE" build --fakeroot \
-        --build-arg "BACKEND=${backend}" "$sif" containers/abcfold.def)
+        --build-arg "BACKEND=${backend}" "${base_arg[@]}" "$sif" containers/abcfold.def)
 }
 
 do_link() {

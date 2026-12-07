@@ -1,7 +1,8 @@
 # ABCFold container image: one image per backend, plus a "core" image.
 #
 #   docker build -f containers/Dockerfile --build-arg BACKEND=boltz -t abcfold-boltz .
-#   docker build -f containers/Dockerfile -t abcfold-core .          # BACKEND empty
+#   docker build -f containers/Dockerfile --build-arg BASE_IMAGE=ubuntu:22.04 -t abcfold-core .
+#   (core: BACKEND empty, no CUDA needed)
 #
 # Run from the repository root (the build context must contain the abcfold
 # source). The backend micromamba env is made by ABCFold itself
@@ -45,7 +46,8 @@ RUN micromamba create -y -p /opt/abcfold -c conda-forge python=3.11 \
 
 # The backend env, made by ABCFold (no weights)
 RUN if [ -n "${BACKEND}" ]; then \
-        HOME=/tmp/build-home python -m abcfold.dry_run --env_only "--${BACKEND}" \
+        mkdir -p /tmp/build-home \
+        && HOME=/tmp/build-home python -m abcfold.dry_run --env_only "--${BACKEND}" \
         && rm -rf /tmp/build-home ; \
     fi \
     && micromamba clean -afy \

@@ -2,7 +2,8 @@
 # Same steps as containers/Dockerfile (keep the two in step).
 #
 #   apptainer build --fakeroot --build-arg BACKEND=boltz abcfold-boltz.sif containers/abcfold.def
-#   apptainer build --fakeroot --build-arg BACKEND= abcfold-core.sif containers/abcfold.def
+#   apptainer build --fakeroot --build-arg BACKEND= --build-arg BASE_IMAGE=ubuntu:22.04 \
+#       abcfold-core.sif containers/abcfold.def      (core: no CUDA needed)
 #
 # Run from the repository root: %files copies the source from ".".
 # scripts/setup_containers.sh --mode build calls this for you.
@@ -47,6 +48,7 @@ From: {{ BASE_IMAGE }}
     rm -rf /opt/abcfold-src
 
     if [ -n "{{ BACKEND }}" ]; then
+        mkdir -p /tmp/build-home
         HOME=/tmp/build-home python -m abcfold.dry_run --env_only "--{{ BACKEND }}"
         rm -rf /tmp/build-home
     fi
