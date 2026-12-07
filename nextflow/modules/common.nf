@@ -26,6 +26,9 @@ def backendFlags(names) {
 // Shell lines run before abcfold in every task.
 def taskEnv() {
     def lines = ["export ABCFOLD_RUNTIME=${params.runtime}"]
+    // A host TMPDIR (often node-local on clusters) may not be mounted in the
+    // image; micromamba then fails and the backend looks "not installed".
+    lines << 'if [ -n "${TMPDIR:-}" ] && [ ! -d "$TMPDIR" ]; then export TMPDIR=/tmp; fi'
     if (params.weights_dir) {
         // Backends keep weights under $HOME (~/.boltz, ~/checkpoint, ...).
         lines << "mkdir -p '${params.weights_dir}'"
