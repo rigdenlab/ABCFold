@@ -9,6 +9,7 @@ Scripts to run AlphaFold3, Boltz, Chai-1, OpenFold3, Protenix, RosettaFold3, Int
 ## Table of Contents
 - [Installation](#installation)
 - [Usage](#usage)
+- [Running with Nextflow](#running-with-nextflow)
 - [Common Issues](#common-issues)
 - [Contributing](#contributing)
 
@@ -211,6 +212,98 @@ python open_output.py
 
 The output page will be available on `http://localhost:8000/index.html`. If you need to rerun the server to create the output,
 you will find `open_output.py` in your `<output_dir>`. This needs to be run from your `<output_dir>`.
+
+
+## Running with Nextflow
+
+ABCFold also runs as a [Nextflow](https://www.nextflow.io/) pipeline. This is the best way to run it on an HPC cluster. Each backend runs as its own GPU task, in parallel, and each one runs in its own Apptainer/Singularity image. There is no runtime set-up on the compute nodes.
+
+```
+PREPARE (core image)   check the input, MMseqs2 MSA, templates
+   └─> PREDICT (one image per backend, one GPU task each)   boltz | chai1 | protenix | ...
+          └─> REPORT (core image)   ipSAE, plots, output_models/, index.html
+```
+
+The pipeline uses the same steps as the `abcfold` command (`abcfold prepare`, `abcfold predict`, `abcfold report`), so the results are the same. If a backend fails, the report still shows the backends that worked.
+
+### 1. Get the images
+
+`scripts/setup_containers.sh` puts one image per backend in an image folder. The name of each image is `abcfold-<backend>.sif`. There are three ways to get an image:
+
+```bash
+# Download the published images (GitHub Container Registry)
+scripts/setup_containers.sh --mode pull  --backends boltz,chai1 --image-dir /shared/abcfold/images
+
+# Build them here from containers/abcfold.def (Apptainer --fakeroot, no Docker needed)
+scripts/setup_containers.sh --mode build --backends boltz,chai1 --image-dir /shared/abcfold/images
+
+# Use an image you already have (it must contain abcfold)
+scripts/setup_containers.sh --mode link  --link boltz=/data/sif/my_boltz.sif --image-dir /shared/abcfold/images
+```
+
+The script always adds the `core` image (for PREPARE and REPORT). To give one backend a different image, use a parameter, for example `--boltz_image /path/to/boltz.sif`.
+
+Model weights are not in the images. Download them once into a shared folder, on a node that has internet access. Compute nodes often do not. `--warmup` also runs one small prediction per backend (this needs a GPU), because Boltz and Chai-1 only download their weights on first use:
+
+```bash
+scripts/setup_containers.sh --weights-dir /shared/abcfold/weights --backends boltz,chai1 --warmup
+```
+
+### 2. Run
+
+```bash
+nextflow run main.nf -profile apptainer,slurm \
+    --input inputs/ \
+    --backends boltz,chai1,protenix \
+    --image_dir /shared/abcfold/images \
+    --weights_dir /shared/abcfold/weights \
+    --outdir results \
+    --gpu_cluster_options '--gres=gpu:1'
+```
+
+`--input` is one AF3 JSON, a folder of JSONs, or a glob. Each input gets its own folder in `--outdir`, named after the JSON file.
+
+Profiles (use one from each group):
+
+| Group | Profiles |
+|---|---|
+| Container engine | `apptainer` (default), `singularity`, `mamba` (no containers: `abcfold` on the host makes its own micromamba envs, as the plain command does) |
+| Where tasks run | `local` (one GPU task at a time), `slurm`, `sge` |
+| Test | `test` (ubiquitin, Boltz, 1 model) |
+
+Most `abcfold` options are parameters with the same name: `--mmseqs2` (default on), `--templates`, `--number_of_models`, `--num_recycles`, `--max_msa_seqs`, `--ligand_smiles`/`--ligand_ccd`, and `--extra_args '<any other abcfold flags>'`.
+
+AlphaFold3 needs your licensed weights (`--model_params`, `--database_dir`). There is no ABCFold image for it. Give `--alphafold3_image` (an image with abcfold and AlphaFold3), or leave it out, and the AF3 task runs `abcfold` on the host. Without `--mmseqs2`, the other backends wait for AlphaFold3 and use its MSA, as `abcfold` does.
+
+### 3. See the results on a cluster
+
+The pipeline never starts a web server. Each input gets `<outdir>/<name>/index.html`. To see the page:
+
+- **Serve it on the cluster, view it on your computer.** On the login node, run:
+  ```bash
+  abcfold serve results/<name> --port 8000 --no_browser      # listens on 127.0.0.1 only
+  ```
+  Then, on your own computer, run:
+  ```bash
+  ssh -L 8000:localhost:8000 <you>@<cluster-login-node>
+  ```
+  and open http://localhost:8000/index.html.
+- **Copy it.** Copy `results/<name>` to your computer and run `python open_output.py` in that folder.
+
+### The stage commands
+
+You can also use the stages without Nextflow. Give each stage the same flags; `predict` needs exactly one backend flag:
+
+```bash
+abcfold prepare input.json run --mmseqs2 --boltz --chai1        # writes run/abcfold_prepared.json
+abcfold predict run/abcfold_prepared.json run_boltz --boltz      # exits non-zero if the backend fails
+abcfold predict run/abcfold_prepared.json run_chai --chai1
+cp -r run_boltz/. run_chai/. run/                                 # one folder for the report
+abcfold report  run/abcfold_prepared.json run --boltz --chai1
+abcfold serve   run
+```
+
+The stage commands never write to `~/.abcfold_config.ini`, so parallel tasks can share it. To run a backend that is already installed on `PATH` (no micromamba), set `ABCFOLD_RUNTIME=native` or `runtime = native` in the `[Runtime]` section of the config file.
 
 
 ## Extra Features

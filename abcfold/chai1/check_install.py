@@ -8,6 +8,8 @@ logger = logging.getLogger("logger")
 
 # Set requirment versions for chai dependencies
 PANDERA_VERSION = "0.24.0"
+# Newer pyarrow wheels need numpy 2; chai_lab pins numpy 1.x.
+PYARROW_VERSION = "19.0.1"
 
 # Default location for Chai-1's downloaded weights
 DEFAULT_CHAI_DOWNLOADS_DIR = Path.home().joinpath(".chai1")
@@ -65,6 +67,11 @@ def ensure_chai_env(config: dict) -> MicromambaEnv:
     if installed_pandera != PANDERA_VERSION:
         logger.info("Installing pandera==%s for Chai compatibility", PANDERA_VERSION)
         env.pip_install([f"pandera=={PANDERA_VERSION}"])
+
+    installed_pyarrow = env.get_installed_version("pyarrow")
+    if installed_pyarrow != PYARROW_VERSION:
+        logger.info("Installing pyarrow==%s for Chai compatibility", PYARROW_VERSION)
+        env.pip_install([f"pyarrow=={PYARROW_VERSION}"])
 
     # 3. Ensure runtime deps you *actually* need
     env.ensure_package("numpy")

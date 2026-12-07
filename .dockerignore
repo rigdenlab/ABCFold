@@ -1,0 +1,8 @@
+.git
+**/__pycache__
+**/*.pyc
+.nextflow*
+work
+results
+tests/test_data
+*.sif

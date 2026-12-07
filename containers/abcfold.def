@@ -1,0 +1,59 @@
+# Apptainer definition of the ABCFold images, for hosts without Docker.
+# Same steps as containers/Dockerfile (keep the two in step).
+#
+#   apptainer build --fakeroot --build-arg BACKEND=boltz abcfold-boltz.sif containers/abcfold.def
+#   apptainer build --fakeroot --build-arg BACKEND= abcfold-core.sif containers/abcfold.def
+#
+# Run from the repository root: %files copies the source from ".".
+# scripts/setup_containers.sh --mode build calls this for you.
+
+Bootstrap: docker
+From: {{ BASE_IMAGE }}
+
+%arguments
+    BASE_IMAGE=nvidia/cuda:12.6.3-cudnn-devel-ubuntu22.04
+    BACKEND=
+    MICROMAMBA_VERSION=2.3.3
+
+%files
+    . /opt/abcfold-src
+
+%environment
+    export MAMBA_ROOT_PREFIX=/opt/micromamba
+    export PYTHONUNBUFFERED=1
+    export ABCFOLD_RUNTIME=micromamba
+    export LAYERNORM_TYPE=torch
+    export PATH=/opt/abcfold/bin:/usr/local/bin:$PATH
+
+%post
+    set -e
+    export DEBIAN_FRONTEND=noninteractive
+    export MAMBA_ROOT_PREFIX=/opt/micromamba
+    export PIP_NO_CACHE_DIR=1
+    export PATH=/opt/abcfold/bin:/usr/local/bin:$PATH
+
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        bzip2 ca-certificates curl git build-essential procps \
+        libxrender1 libxext6 libsm6 libgomp1
+    rm -rf /var/lib/apt/lists/*
+
+    curl -fsSL "https://micro.mamba.pm/api/micromamba/linux-64/{{ MICROMAMBA_VERSION }}" \
+        | tar -xj -C /usr/local bin/micromamba
+
+    micromamba create -y -p /opt/abcfold -c conda-forge python=3.11
+    /opt/abcfold/bin/pip install /opt/abcfold-src
+    rm -rf /opt/abcfold-src
+
+    if [ -n "{{ BACKEND }}" ]; then
+        HOME=/tmp/build-home python -m abcfold.dry_run --env_only "--{{ BACKEND }}"
+        rm -rf /tmp/build-home
+    fi
+    micromamba clean -afy
+    rm -rf /root/.cache
+
+%runscript
+    exec abcfold "$@"
+
+%labels
+    org.opencontainers.image.source https://github.com/rigdenlab/ABCFold

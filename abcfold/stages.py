@@ -146,7 +146,8 @@ def load_prepared(run_json: Path) -> Prepared:
         logger.error("Input JSON must contain a 'name' field")
         sys.exit(1)
     hits = run_json.parent.joinpath(TEMPLATE_HITS)
-    return Prepared(run_json, input_params, name, hits if hits.exists() else None)
+    has_hits = hits.exists() and hits.stat().st_size > 0
+    return Prepared(run_json, input_params, name, hits if has_hits else None)
 
 
 def prepare(args, work_dir: Path) -> Prepared:
