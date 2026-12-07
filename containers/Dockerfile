@@ -34,8 +34,17 @@ RUN apt-get update \
         libxrender1 libxext6 libsm6 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL "https://micro.mamba.pm/api/micromamba/linux-64/${MICROMAMBA_VERSION}" \
-        | tar -xj -C /usr/local bin/micromamba
+# micro.mamba.pm sometimes returns 500: retry, then use the GitHub release
+RUN if ! curl -fsSL --retry 5 --retry-all-errors \
+            "https://micro.mamba.pm/api/micromamba/linux-64/${MICROMAMBA_VERSION}" \
+            -o /tmp/micromamba.tar.bz2 \
+        || ! tar -xjf /tmp/micromamba.tar.bz2 -C /usr/local bin/micromamba; then \
+        curl -fsSL --retry 5 --retry-all-errors -o /usr/local/bin/micromamba \
+            "https://github.com/mamba-org/micromamba-releases/releases/download/${MICROMAMBA_VERSION}-0/micromamba-linux-64" \
+        && chmod +x /usr/local/bin/micromamba ; \
+    fi \
+    && rm -f /tmp/micromamba.tar.bz2 \
+    && micromamba --version
 
 COPY . /opt/abcfold-src
 

@@ -40,8 +40,18 @@ From: {{ BASE_IMAGE }}
         libxrender1 libxext6 libsm6 libgomp1
     rm -rf /var/lib/apt/lists/*
 
-    curl -fsSL "https://micro.mamba.pm/api/micromamba/linux-64/{{ MICROMAMBA_VERSION }}" \
-        | tar -xj -C /usr/local bin/micromamba
+    # micro.mamba.pm sometimes returns 500: retry, then use the GitHub release
+    if ! curl -fsSL --retry 5 --retry-all-errors \
+            "https://micro.mamba.pm/api/micromamba/linux-64/{{ MICROMAMBA_VERSION }}" \
+            -o /tmp/micromamba.tar.bz2 \
+        || ! tar -xjf /tmp/micromamba.tar.bz2 -C /usr/local bin/micromamba; then
+        mkdir -p /usr/local/bin
+        curl -fsSL --retry 5 --retry-all-errors -o /usr/local/bin/micromamba \
+            "https://github.com/mamba-org/micromamba-releases/releases/download/{{ MICROMAMBA_VERSION }}-0/micromamba-linux-64"
+        chmod +x /usr/local/bin/micromamba
+    fi
+    rm -f /tmp/micromamba.tar.bz2
+    micromamba --version
 
     micromamba create -y -p /opt/abcfold -c conda-forge python=3.11
     /opt/abcfold/bin/pip install /opt/abcfold-src
