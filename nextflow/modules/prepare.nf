@@ -10,7 +10,7 @@ process PREPARE {
     val backends
 
     output:
-    tuple val(id), path("prepare/abcfold_prepared.json"), path("prepare/all_chains.m8"), emit: prepared
+    tuple val(id), path("prepare/prepared/*.json"), path("prepare/prepared/all_chains.m8"), emit: prepared
 
     script:
     """
@@ -18,6 +18,6 @@ process PREPARE {
     ${params.abcfold_cmd} prepare ${input_json} prepare \\
         ${backendFlags(backends.tokenize(','))} ${commonFlags()}
     # Always emit the template-hits file; empty means "no hits"
-    [ -f prepare/all_chains.m8 ] || : > prepare/all_chains.m8
+    [ -f prepare/prepared/all_chains.m8 ] || : > prepare/prepared/all_chains.m8
     """
 }

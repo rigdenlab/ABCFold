@@ -10,7 +10,7 @@ process PREDICT {
 
     output:
     tuple val(id), val(backend), path("out"), emit: result
-    tuple val(id), path("out/abcfold_af3_data.json"), emit: af3_json, optional: true
+    tuple val(id), path("out/af3_json/*.json"), emit: af3_json, optional: true
 
     script:
     // all_chains.m8 must sit next to the run JSON for `abcfold predict`

@@ -297,11 +297,11 @@ The pipeline never starts a web server. Each input gets `<outdir>/<name>/index.h
 You can also use the stages without Nextflow. Give each stage the same flags; `predict` needs exactly one backend flag:
 
 ```bash
-abcfold prepare input.json run --mmseqs2 --boltz --chai1        # writes run/abcfold_prepared.json
-abcfold predict run/abcfold_prepared.json run_boltz --boltz      # exits non-zero if the backend fails
-abcfold predict run/abcfold_prepared.json run_chai --chai1
+abcfold prepare input.json run --mmseqs2 --boltz --chai1        # writes run/prepared/input_mmseqs.json
+abcfold predict run/prepared/input_mmseqs.json run_boltz --boltz      # exits non-zero if the backend fails
+abcfold predict run/prepared/input_mmseqs.json run_chai --chai1
 cp -r run_boltz/. run_chai/. run/                                 # one folder for the report
-abcfold report  run/abcfold_prepared.json run --boltz --chai1
+abcfold report  run/prepared/input_mmseqs.json run --boltz --chai1
 abcfold serve   run
 ```
 

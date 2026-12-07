@@ -21,7 +21,8 @@ from abcfold.argparse_utils import (alphafold_argparse_util,
                                     visuals_argparse_util)
 from abcfold.output.utils import verify_config_file
 from abcfold.scripts.abc_script_utils import make_dir, setup_logger
-from abcfold.stages import (PLOTS_DIR, PREPARED_JSON, collect_outputs,
+from abcfold.stages import (PLOTS_DIR, PREPARED_DIR, TEMPLATE_HITS,
+                            collect_outputs,
                             load_prepared, predict, prepare, report,
                             selected_backends, serve)
 
@@ -153,9 +154,14 @@ def run_stage(stage, args, config, defaults, config_file):
 
     if stage == "prepare":
         prepared = prepare(args, args.output_dir)
-        out_json = args.output_dir.joinpath(PREPARED_JSON)
-        if prepared.run_json.resolve() != out_json.resolve():
-            shutil.copy(prepared.run_json, out_json)
+        # Keep the run JSON's own name: the backends name their models after
+        # it, so the names match a plain `abcfold` run.
+        out_dir = args.output_dir.joinpath(PREPARED_DIR)
+        out_dir.mkdir(exist_ok=True)
+        out_json = out_dir.joinpath(prepared.run_json.name)
+        shutil.copy(prepared.run_json, out_json)
+        if prepared.template_hits_path is not None:
+            shutil.copy(prepared.template_hits_path, out_dir.joinpath(TEMPLATE_HITS))
         logger.info("Prepared input written to %s", out_json)
         return
 

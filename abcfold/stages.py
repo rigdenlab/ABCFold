@@ -50,9 +50,9 @@ logger = logging.getLogger("logger")
 HTML_DIR = Path(__file__).parent / "html"
 HTML_TEMPLATE = HTML_DIR.joinpath("abcfold.html.jinja2")
 PLOTS_DIR = ".plots"
-PREPARED_JSON = "abcfold_prepared.json"
+PREPARED_DIR = "prepared"  # abcfold prepare writes the run JSON here
 TEMPLATE_HITS = "all_chains.m8"
-AF3_DATA_JSON = "abcfold_af3_data.json"
+AF3_JSON_DIR = "af3_json"  # predict --alphafold3 copies AF3's data JSON here
 
 
 @dataclass(frozen=True)
@@ -288,10 +288,13 @@ def predict(
                 af3_out_dir = af3_out_dir.rename(
                     output_dir.joinpath(f"alphafold3_{prepared.name}")
                 )
-                prepared.run_json = Path(shutil.copy(
-                    list(af3_out_dir.glob("*_data.json"))[0],
-                    output_dir.joinpath(AF3_DATA_JSON),
-                ))
+                # Keep AF3's file name: later backends name their models after it
+                af3_json = list(af3_out_dir.glob("*_data.json"))[0]
+                json_dir = output_dir.joinpath(AF3_JSON_DIR)
+                json_dir.mkdir(exist_ok=True)
+                prepared.run_json = Path(
+                    shutil.copy(af3_json, json_dir.joinpath(af3_json.name))
+                )
                 with open(prepared.run_json) as f:
                     prepared.input_params = json.load(f)
             # AF3 rewrites the run json; re-apply the MSA cap so predictors
