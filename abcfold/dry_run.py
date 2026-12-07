@@ -36,6 +36,9 @@ def setup_environments(args, config: dict) -> None:
             non-zero (Ansible and other automation can detect a bad install).
     """
     selected = []
+    # env_only: build the environments but download no weights (container
+    # image builds keep weights out of the image).
+    env_only = bool(getattr(args, "env_only", False))
 
     if args.alphafold3:
         selected.append("AlphaFold3")
@@ -82,7 +85,8 @@ def setup_environments(args, config: dict) -> None:
         cache_path = _weight_dir(
             config, "protenix_weights", Path.home().joinpath("checkpoint")
         )
-        ensure_protenix_checkpoint(cache_path, config["protenix_model"])
+        if not env_only:
+            ensure_protenix_checkpoint(cache_path, config["protenix_model"])
         env.run(generate_protenix_test_command(), quiet=True)
 
     if args.openfold3:
@@ -97,7 +101,8 @@ def setup_environments(args, config: dict) -> None:
         cache_path = _weight_dir(
             config, "openfold_weights", Path.home().joinpath(".openfold3")
         )
-        ensure_openfold_checkpoint(cache_path.joinpath(CHECKPOINT_NAME))
+        if not env_only:
+            ensure_openfold_checkpoint(cache_path.joinpath(CHECKPOINT_NAME))
         env.run(generate_openfold_test_command(), quiet=True)
 
     if args.rosettafold3:
@@ -115,7 +120,8 @@ def setup_environments(args, config: dict) -> None:
         cache_path = _weight_dir(
             config, "rosettafold_weights", Path.home().joinpath(".rosettafold3")
         )
-        ensure_rosettafold_checkpoint(cache_path.joinpath(CHECKPOINT_NAME))
+        if not env_only:
+            ensure_rosettafold_checkpoint(cache_path.joinpath(CHECKPOINT_NAME))
         env.run(generate_rosettafold_test_command(), quiet=True)
 
     if getattr(args, "intellifold", False):
@@ -229,6 +235,12 @@ def main() -> None:
     parser = intellifold_argparse_util(parser)
     parser = opendde_argparse_util(parser)
     parser = esmfold2_argparse_util(parser)
+    parser.add_argument(
+        "--env_only",
+        action="store_true",
+        help="Build the environments only; download no model weights "
+        "(used when building container images).",
+    )
     args = parser.parse_args()
 
     setup_environments(args, rt_config)

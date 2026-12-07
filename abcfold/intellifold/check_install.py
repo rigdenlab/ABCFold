@@ -2,7 +2,7 @@ import logging
 import tempfile
 from pathlib import Path
 
-from abcfold.backend_envs import MicromambaEnv
+from abcfold.backend_envs import MicromambaEnv, get_backend_env
 
 logger = logging.getLogger("logger")
 
@@ -23,7 +23,7 @@ def ensure_intellifold_env(config: dict) -> MicromambaEnv:
     INTELLIFOLD_ENV = config["intellifold_env"]
     INTELLIFOLD_VERSION = config["intellifold_version"]
 
-    env = MicromambaEnv(INTELLIFOLD_ENV)
+    env = get_backend_env(INTELLIFOLD_ENV, config)
     # IntelliFold v2 requires >=3.12
     env.create(python_version="3.12")
 

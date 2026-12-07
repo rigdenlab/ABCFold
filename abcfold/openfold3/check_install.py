@@ -2,7 +2,7 @@ import logging
 import urllib.request
 from pathlib import Path
 
-from abcfold.backend_envs import MicromambaEnv
+from abcfold.backend_envs import MicromambaEnv, get_backend_env
 
 logger = logging.getLogger("logger")
 
@@ -47,7 +47,7 @@ def ensure_openfold_env(config: dict) -> MicromambaEnv:
     OPENFOLD_ENV = config['openfold_env']
     OPENFOLD_VERSION = config['openfold_version']
 
-    env = MicromambaEnv(OPENFOLD_ENV)
+    env = get_backend_env(OPENFOLD_ENV, config)
 
     # 1. Ensure env exists
     env.create(python_version="3.12")

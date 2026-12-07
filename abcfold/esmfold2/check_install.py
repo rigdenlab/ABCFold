@@ -1,6 +1,6 @@
 import logging
 
-from abcfold.backend_envs import MicromambaEnv
+from abcfold.backend_envs import MicromambaEnv, get_backend_env
 
 logger = logging.getLogger("logger")
 
@@ -24,7 +24,7 @@ def ensure_esmfold2_env(config: dict) -> MicromambaEnv:
     ESMFOLD2_ENV = config["esmfold2_env"]
     ESMFOLD2_VERSION = config["esmfold2_version"]
 
-    env = MicromambaEnv(ESMFOLD2_ENV)
+    env = get_backend_env(ESMFOLD2_ENV, config)
     # esm requires >=3.12
     env.create(python_version="3.12")
 

@@ -5,7 +5,7 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
-from abcfold.backend_envs import MicromambaEnv
+from abcfold.backend_envs import MicromambaEnv, get_backend_env
 
 logger = logging.getLogger("logger")
 
@@ -121,7 +121,7 @@ def ensure_protenix_env(config: dict) -> MicromambaEnv:
     PROTENIX_ENV = config['protenix_env']
     PROTENIX_VERSION = config['protenix_version']
 
-    env = MicromambaEnv(PROTENIX_ENV)
+    env = get_backend_env(PROTENIX_ENV, config)
 
     # 1. Ensure env exists
     env.create(python_version="3.11")

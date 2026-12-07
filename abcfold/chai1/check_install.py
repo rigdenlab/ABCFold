@@ -1,7 +1,7 @@
 import logging
 from pathlib import Path
 
-from abcfold.backend_envs import MicromambaEnv
+from abcfold.backend_envs import MicromambaEnv, get_backend_env
 
 logger = logging.getLogger("logger")
 
@@ -36,7 +36,7 @@ def ensure_chai_env(config: dict) -> MicromambaEnv:
     CHAI_ENV = config['chai_env']
     CHAI_VERSION = config['chai_version']
 
-    env = MicromambaEnv(CHAI_ENV)
+    env = get_backend_env(CHAI_ENV, config)
 
     # 1. Ensure env exists
     env.create(python_version="3.11")

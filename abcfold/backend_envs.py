@@ -5,6 +5,49 @@ import sys
 from typing import Optional
 
 
+def _run_command(cmd: list[str],
+                 capture_output: bool = False,
+                 quiet: bool = False,
+                 env: Optional[dict] = None) -> Optional[str]:
+    if capture_output or quiet:
+        stdout_lines = []
+        with subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        ) as proc:
+            if proc.stdout is None:
+                return None
+
+            for line in proc.stdout:
+                if not quiet:
+                    sys.stdout.write(line)
+                    sys.stdout.flush()
+                stdout_lines.append(line)
+
+            _, stderr = proc.communicate()
+
+            if proc.returncode != 0:
+                if stderr and not quiet:
+                    sys.stderr.write(stderr)
+                    sys.stderr.flush()
+                raise subprocess.CalledProcessError(
+                    proc.returncode,
+                    cmd,
+                    output="".join(stdout_lines),
+                    stderr=stderr
+                )
+
+        return "".join(stdout_lines) if capture_output else None
+
+    else:
+        # Quiet is False and capture_output is False → just run
+        subprocess.check_call(cmd, env=env)
+        return None
+
+
 class MicromambaEnv:
     def __init__(self, env_name: str):
         self.env_name = env_name
@@ -142,44 +185,7 @@ class MicromambaEnv:
             quiet: bool = False,
             env: Optional[dict] = None) -> Optional[str]:
         cmd = [self.micromamba, "run", "-n", self.env_name, *command]
-
-        if capture_output or quiet:
-            stdout_lines = []
-            with subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                env=env,
-            ) as proc:
-                if proc.stdout is None:
-                    return None
-
-                for line in proc.stdout:
-                    if not quiet:
-                        sys.stdout.write(line)
-                        sys.stdout.flush()
-                    stdout_lines.append(line)
-
-                _, stderr = proc.communicate()
-
-                if proc.returncode != 0:
-                    if stderr and not quiet:
-                        sys.stderr.write(stderr)
-                        sys.stderr.flush()
-                    raise subprocess.CalledProcessError(
-                        proc.returncode,
-                        cmd,
-                        output="".join(stdout_lines),
-                        stderr=stderr
-                    )
-
-            return "".join(stdout_lines) if capture_output else None
-
-        else:
-            # Quiet is False and capture_output is False → just run
-            subprocess.check_call(cmd, env=env)
-            return None
+        return _run_command(cmd, capture_output, quiet, env)
 
     def remove(self):
         self._run([
@@ -188,3 +194,92 @@ class MicromambaEnv:
             "--all",
             "-y",
         ])
+
+
+class NativeEnv(MicromambaEnv):
+    """
+    Run a backend that is already installed on PATH, with no micromamba.
+
+    Use this inside a container that has the backend in its own Python
+    (for example an image you built yourself). Nothing is ever installed:
+    a missing or wrong package raises an error that names the package.
+    """
+
+    def __init__(self, env_name: str):
+        self.env_name = env_name
+        self.micromamba = ""
+
+    def get_installed_version(self, package: str) -> Optional[str]:
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            return version(package)
+        except PackageNotFoundError:
+            return None
+
+    def which(self, command: str) -> bool:
+        return shutil.which(command) is not None
+
+    def env_exists(self) -> bool:
+        return True
+
+    def create(self, *, python_version: str):
+        return None
+
+    def pip_install(self, packages: list[str]):
+        raise RuntimeError(
+            f"ABCFOLD_RUNTIME=native: cannot install {packages} for "
+            f"{self.env_name}. Add them to the container image, or use the "
+            "micromamba runtime."
+        )
+
+    def conda_install(
+        self,
+        packages: list[str],
+        *,
+        channels: Optional[list[str]] = None,
+    ):
+        self.pip_install(packages)
+
+    def ensure_package(self, package: str, version: Optional[str] = None):
+        installed = self.get_installed_version(package)
+        if installed is None or (version is not None and installed != version):
+            self.pip_install([f"{package}=={version}" if version else package])
+
+    def remove(self):
+        return None
+
+    def run(self,
+            command: list[str],
+            capture_output: bool = False,
+            quiet: bool = False,
+            env: Optional[dict] = None) -> Optional[str]:
+        if command and command[0] == "python":
+            command = [sys.executable, *command[1:]]
+        return _run_command(command, capture_output, quiet, env)
+
+
+RUNTIMES = ("micromamba", "native")
+
+
+def get_runtime(config: Optional[dict] = None) -> str:
+    """
+    Return the backend runtime: the ABCFOLD_RUNTIME environment variable
+    first, then 'runtime' in the config file, then 'micromamba'.
+    """
+    runtime = os.environ.get("ABCFOLD_RUNTIME")
+    if not runtime and config:
+        runtime = config.get("runtime")
+    runtime = (runtime or "micromamba").strip().lower()
+    if runtime not in RUNTIMES:
+        raise ValueError(
+            f"Unknown ABCFold runtime '{runtime}'. Use one of: {', '.join(RUNTIMES)}"
+        )
+    return runtime
+
+
+def get_backend_env(env_name: str, config: Optional[dict] = None) -> MicromambaEnv:
+    """Return the environment object that runs one backend."""
+    if get_runtime(config) == "native":
+        return NativeEnv(env_name)
+    return MicromambaEnv(env_name)

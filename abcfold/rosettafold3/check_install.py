@@ -2,7 +2,7 @@ import logging
 import urllib.request
 from pathlib import Path
 
-from abcfold.backend_envs import MicromambaEnv
+from abcfold.backend_envs import MicromambaEnv, get_backend_env
 
 logger = logging.getLogger("logger")
 
@@ -40,7 +40,7 @@ def ensure_rosettafold_env(config: dict) -> MicromambaEnv:
     ROSETTAFOLD_ENV = config['rosettafold_env']
     ROSETTAFOLD_VERSION = config['rosetta_version']
 
-    env = MicromambaEnv(ROSETTAFOLD_ENV)
+    env = get_backend_env(ROSETTAFOLD_ENV, config)
     # 1. Ensure env exists
     env.create(python_version="3.12")
 

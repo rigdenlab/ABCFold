@@ -1,6 +1,6 @@
 import logging
 
-from abcfold.backend_envs import MicromambaEnv
+from abcfold.backend_envs import MicromambaEnv, get_backend_env
 
 logger = logging.getLogger("logger")
 
@@ -23,7 +23,7 @@ def ensure_opendde_env(config: dict) -> MicromambaEnv:
     OPENDDE_ENV = config["opendde_env"]
     OPENDDE_VERSION = config["opendde_version"]
 
-    env = MicromambaEnv(OPENDDE_ENV)
+    env = get_backend_env(OPENDDE_ENV, config)
     # OpenDDE requires >=3.11,<3.14
     env.create(python_version="3.11")
 

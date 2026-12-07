@@ -1,6 +1,6 @@
 import logging
 
-from abcfold.backend_envs import MicromambaEnv
+from abcfold.backend_envs import MicromambaEnv, get_backend_env
 
 logger = logging.getLogger("logger")
 
@@ -9,7 +9,7 @@ def ensure_boltz_env(config: dict) -> MicromambaEnv:
     BOLTZ_ENV = config['boltz_env']
     BOLTZ_VERSION = config['boltz_version']
 
-    env = MicromambaEnv(BOLTZ_ENV)
+    env = get_backend_env(BOLTZ_ENV, config)
 
     # 1. Ensure env exists
     env.create(python_version="3.11")
