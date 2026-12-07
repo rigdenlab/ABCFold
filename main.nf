@@ -27,6 +27,11 @@ workflow {
         error "Unknown backend(s): ${unknown.join(', ')}. Use: ${all_backends.join(', ')}"
     }
 
+    // Apptainer can only bind a folder that exists: make it before any task
+    if (params.weights_dir) {
+        file(params.weights_dir).mkdirs()
+    }
+
     def input_path = file(params.input)
     def inputs = input_path.isDirectory()
         ? channel.fromPath("${params.input}/*.json", checkIfExists: true)
