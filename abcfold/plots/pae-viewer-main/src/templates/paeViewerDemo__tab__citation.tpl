@@ -219,10 +219,18 @@
                     <div class="col">
                         <div class="card h-100 shadow-sm">
                             <div class="card-body py-2 px-3 small">
-                                <div class="fw-bold mb-1">ipSAE</div>
+                                <div class="fw-bold mb-1">ipSAE (ipSAE2)</div>
                                 <cite class="d-block" style="font-style: normal">
+                                    Dunbrack Jr. RL. (2026).
+                                    Rēs ipSAE adhūc loquuntur: What the directionality of predicted aligned error in cofolding models can tell us about scoring diverse molecular complexes.
+                                    <i>bioRxiv</i> [preprint].
+                                </cite>
+                                <div class="mt-1">
+                                    doi: <a href="https://doi.org/10.64898/2026.11.02.763449" target="_blank" rel="noopener noreferrer">10.64898/2026.11.02.763449</a>
+                                </div>
+                                <cite class="d-block mt-2" style="font-style: normal">
                                     Dunbrack Jr. RL. (2025).
-                                    Rēs ipSAE loquunt: What’s wrong with AlphaFold’s ipTM score and how to fix it.
+                                    Rēs ipSAE loquuntur: What’s wrong with AlphaFold’s ipTM score and how to fix it.
                                     <i>bioRxiv</i> [preprint].
                                 </cite>
                                 <div class="mt-1">
