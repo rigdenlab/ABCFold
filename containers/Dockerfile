@@ -23,6 +23,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PIP_NO_CACHE_DIR=1 \
     PYTHONUNBUFFERED=1 \
     ABCFOLD_RUNTIME=micromamba \
+    ABCFOLD_IN_IMAGE=1 \
     LAYERNORM_TYPE=torch \
     PATH=/opt/abcfold/bin:/usr/local/bin:${PATH}
 

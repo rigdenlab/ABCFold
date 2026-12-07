@@ -124,11 +124,19 @@ do_pull() {
 }
 
 BUILD_CTX=""
+BUILD_TMP=""
 build_context() {
     # A clean copy of the repository: no .git, test data, images or run files
     [[ -n "$BUILD_CTX" ]] && return
-    BUILD_CTX="$(mktemp -d "${TMPDIR:-/tmp}/abcfold-ctx.XXXXXX")"
-    trap 'rm -rf "$BUILD_CTX"' EXIT
+    BUILD_TMP="$(mktemp -d "${TMPDIR:-/tmp}/abcfold-build.XXXXXX")"
+    trap 'rm -rf "$BUILD_TMP"' EXIT
+    # A rootless (--fakeroot) build cannot copy inherited default ACLs into
+    # the image ("unpriv.lsetxattr: invalid argument"): remove them here.
+    command -v setfacl >/dev/null && setfacl -b -k "$BUILD_TMP" 2>/dev/null || true
+    export APPTAINER_TMPDIR="${APPTAINER_TMPDIR:-${BUILD_TMP}}"
+    export SINGULARITY_TMPDIR="${SINGULARITY_TMPDIR:-${BUILD_TMP}}"
+    BUILD_CTX="${BUILD_TMP}/ctx"
+    mkdir -p "$BUILD_CTX"
     tar -C "$REPO_DIR" --exclude-vcs \
         --exclude=./tests/test_data --exclude=./containers/images \
         --exclude=./work --exclude='./.nextflow*' --exclude='./results*' \

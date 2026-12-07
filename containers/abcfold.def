@@ -22,6 +22,7 @@ From: {{ BASE_IMAGE }}
     export MAMBA_ROOT_PREFIX=/opt/micromamba
     export PYTHONUNBUFFERED=1
     export ABCFOLD_RUNTIME=micromamba
+    export ABCFOLD_IN_IMAGE=1
     export LAYERNORM_TYPE=torch
     export PATH=/opt/abcfold/bin:/usr/local/bin:$PATH
 

@@ -66,3 +66,29 @@ def test_report_nothing_collected(tmp_path):
     args = argparse.Namespace(output_dir=tmp_path, ccp4cloud=False)
     prepared = Prepared(tmp_path / "x.json", {}, "x")
     assert report(args, [], prepared) is None
+
+
+def test_read_config_stage_mode_never_writes(tmp_path):
+    from abcfold.abcfold import read_config
+
+    default = Path(__file__).parent.parent / "abcfold" / "data" / "config.ini"
+    missing = tmp_path / "missing.ini"
+    config = read_config(missing, default, persist=False)
+    assert not missing.exists()
+    assert config.get("Environments", "boltz_env")
+
+
+def test_image_uses_packaged_env_names(tmp_path, monkeypatch):
+    from abcfold.abcfold import read_config
+
+    default = Path(__file__).parent.parent / "abcfold" / "data" / "config.ini"
+    old = tmp_path / "old.ini"
+    old.write_text("[Environments]\nboltz_env = my-old-boltz-env\n")
+
+    monkeypatch.delenv("ABCFOLD_IN_IMAGE", raising=False)
+    assert read_config(old, default, persist=False).get(
+        "Environments", "boltz_env") == "my-old-boltz-env"
+
+    monkeypatch.setenv("ABCFOLD_IN_IMAGE", "1")
+    assert read_config(old, default, persist=False).get(
+        "Environments", "boltz_env") != "my-old-boltz-env"

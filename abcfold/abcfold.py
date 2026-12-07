@@ -1,4 +1,5 @@
 import configparser
+import os
 import shutil
 import sys
 import tempfile
@@ -233,7 +234,7 @@ def read_config(config_file: Path, default_config_file: Path, persist: bool):
         else:
             verify_config_file(config_file, default_config_file)
         config.read(str(config_file))
-        return config
+        return _image_environments(config, default_config_file)
 
     config.read(str(default_config_file))
     if config_file.exists():
@@ -245,6 +246,25 @@ def read_config(config_file: Path, default_config_file: Path, persist: bool):
             if not config.has_section(section):
                 config.add_section(section)
             for key, value in user.items(section):
+                config.set(section, key, value)
+    return _image_environments(config, default_config_file)
+
+
+def _image_environments(config, default_config_file: Path):
+    """
+    Inside an ABCFold container image (ABCFOLD_IN_IMAGE=1), always use the
+    packaged env names: the image has exactly those envs, and a config file
+    from an older install (for example in a shared HOME) may name others.
+    """
+    if os.environ.get("ABCFOLD_IN_IMAGE") != "1":
+        return config
+    default = configparser.ConfigParser()
+    default.read(str(default_config_file))
+    for section in ("Environments", "Versions"):
+        if default.has_section(section):
+            if not config.has_section(section):
+                config.add_section(section)
+            for key, value in default.items(section):
                 config.set(section, key, value)
     return config
 

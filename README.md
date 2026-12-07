@@ -271,6 +271,8 @@ Profiles (use one from each group):
 | Where tasks run | `local` (one GPU task at a time), `slurm`, `sge` |
 | Test | `test` (ubiquitin, Boltz, 1 model) |
 
+By default `--mmseqs2` uses the ColabFold MSA server, so PREPARE needs internet access. If your compute nodes have none, give a local database with `--mmseqs_database` (see `setup_mmseqs_databases.sh`).
+
 Most `abcfold` options are parameters with the same name: `--mmseqs2` (default on), `--templates`, `--number_of_models`, `--num_recycles`, `--max_msa_seqs`, `--ligand_smiles`/`--ligand_ccd`, and `--extra_args '<any other abcfold flags>'`.
 
 AlphaFold3 needs your licensed weights (`--model_params`, `--database_dir`). There is no ABCFold image for it. Give `--alphafold3_image` (an image with abcfold and AlphaFold3), or leave it out, and the AF3 task runs `abcfold` on the host. Without `--mmseqs2`, the other backends wait for AlphaFold3 and use its MSA, as `abcfold` does.
