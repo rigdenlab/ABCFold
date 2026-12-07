@@ -6,6 +6,8 @@ from abcfold.backend_envs import MicromambaEnv, get_backend_env
 
 logger = logging.getLogger("logger")
 
+ATOMWORKS_VERSION = "2.2.1"
+
 RF3_BASE_URL = "http://files.ipd.uw.edu/pub/rf3"
 CHECKPOINT_NAME = "rf3_foundry_01_24_latest_remapped.ckpt"
 RF3_URL = f"{RF3_BASE_URL}/{CHECKPOINT_NAME}"
@@ -64,6 +66,16 @@ def ensure_rosettafold_env(config: dict) -> MicromambaEnv:
         ])
     else:
         logger.info("RosettaFold3 is already up-to-date (%s)", ROSETTAFOLD_ENV)
+
+    # rc-foundry accepts any atomworks>=2.1.1, but atomworks 3.x removed
+    # AtomSelectionStack, which RF3 imports.
+    installed_atomworks = env.get_installed_version("atomworks")
+    if installed_atomworks != ATOMWORKS_VERSION:
+        logger.info(
+            "Installing atomworks==%s for RosettaFold3 compatibility",
+            ATOMWORKS_VERSION,
+        )
+        env.pip_install([f"atomworks[ml]=={ATOMWORKS_VERSION}"])
 
     # 3. Ensure runtime deps you *actually* need
     env.ensure_package("numpy")
