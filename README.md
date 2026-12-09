@@ -226,6 +226,33 @@ PREPARE (core image)   check the input, MMseqs2 MSA, templates
 
 The pipeline uses the same steps as the `abcfold` command (`abcfold prepare`, `abcfold predict`, `abcfold report`), so the results are the same. If a backend fails, the report still shows the backends that worked.
 
+### The process in short
+
+Do steps 1 and 2 once, on a node that has internet access. Then do step 3 for each run.
+
+```bash
+# 1. Get the images: download the published images and convert them to .sif files (7-9 GB per backend)
+scripts/setup_containers.sh --backends boltz,chai1 --image-dir /shared/abcfold/images
+
+# 2. Download the model weights into a shared folder (needs a GPU for --warmup)
+scripts/setup_containers.sh --backends boltz,chai1 --image-dir /shared/abcfold/images \
+    --weights-dir /shared/abcfold/weights --warmup
+
+# Optional: a small test run (ubiquitin, Boltz, 1 model)
+nextflow run main.nf -profile test,apptainer,local \
+    --image_dir /shared/abcfold/images --weights_dir /shared/abcfold/weights
+
+# 3. Run
+nextflow run main.nf -profile apptainer,slurm \
+    --input inputs/ --backends boltz,chai1 \
+    --image_dir /shared/abcfold/images --weights_dir /shared/abcfold/weights \
+    --outdir results --gpu_cluster_options '--gres=gpu:1'
+
+# 4. See the results: results/<name>/index.html (see "See the results on a cluster")
+```
+
+The sections below give the details of each step.
+
 ### 1. Get the images (a separate step)
 
 The pipeline never builds or downloads an image. Get the images once, before the first run, with `scripts/setup_containers.sh`. If an image is missing, the pipeline stops before any task starts and tells you to run the script.
@@ -250,6 +277,25 @@ scripts/setup_containers.sh --mode verify --backends all --image-dir /shared/abc
 ```
 
 The script checks each new image: `abcfold` starts, and the backend's env is in the image and runs. This check needs no GPU, weights or internet.
+
+#### Disk space
+
+Sizes of the `.sif` files and of the weights, measured on Linux x86_64 with CUDA 12.6 (ABCFold 1.2.0). The images do not contain weights. The weights are downloaded once into `--weights_dir` and all runs share them.
+
+| Name | Image (`abcfold-<name>.sif`) | Weights in `--weights_dir` |
+|---|---:|---:|
+| `core` (PREPARE, REPORT) | 0.3 GB | 0.6 GB (`common/`, shared CCD data) |
+| `boltz` | 8.7 GB | 7.6 GB (`.boltz/`) |
+| `chai1` | 7.7 GB | 6.6 GB (`.chai1/`) |
+| `protenix` | 7.2 GB | 1.4 GB (`checkpoint/`) |
+| `openfold3` | 8.3 GB | 2.2 GB (`.openfold3/`) |
+| `rosettafold3` | 8.5 GB | 2.9 GB (`.rosettafold3/`) |
+| `intellifold` | 8.4 GB | 1.7 GB (`.intellifold/`) |
+| `opendde` | 7.1 GB | 3.1 GB (`.cache/opendde/`) |
+| `esmfold2` | 7.4 GB | 25 GB (`.cache/huggingface/`) |
+| **All** | **about 69 GB** | **about 51 GB** |
+
+A download or a build also needs temporary space for the image layers. `--mode pull` puts it next to the images (set `APPTAINER_TMPDIR` and `APPTAINER_CACHEDIR` to use another place). The layer cache stays in `<image-dir>/.cache`: delete it after the download to get the space back. A local build (`--mode build`) takes 10 to 40 minutes per backend.
 
 The script always adds the `core` image (for PREPARE and REPORT). To give one backend a different image, use a parameter, for example `--boltz_image /path/to/boltz.sif`.
 
