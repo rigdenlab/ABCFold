@@ -19,6 +19,7 @@ dist/
 
 # nox
 .nox/
+uv.lock
 
 # Nextflow / nf-test
 .nextflow*

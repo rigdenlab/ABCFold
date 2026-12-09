@@ -226,7 +226,7 @@ you will find `open_output.py` in your `<output_dir>`. This needs to be run from
 
 ## Running with Nextflow
 
-ABCFold also runs as a [Nextflow](https://www.nextflow.io/) pipeline. This is the best way to run it on an HPC cluster. Each backend runs as its own GPU task, in parallel, and each one runs in its own Apptainer/Singularity image. There is no runtime set-up on the compute nodes.
+ABCFold also runs as a [Nextflow](https://www.nextflow.io/) pipeline. Each backend runs as its own GPU task, in parallel, and each one runs in its own Apptainer/Singularity image. This nextflow pipeline was designed to run on a cluster with GPUs and using a SLURM scheduler, but it can also run on a single computer with one GPU. The pipeline has three stages:
 
 ```
 PREPARE (core image)   check the input, MMseqs2 MSA, templates
@@ -236,12 +236,12 @@ PREPARE (core image)   check the input, MMseqs2 MSA, templates
 
 The pipeline uses the same steps as the `abcfold` command (`abcfold prepare`, `abcfold predict`, `abcfold report`), so the results are the same. If a backend fails, the report still shows the backends that worked.
 
-### The process in short
+### The process to running the Nextflow pipeline
 
-Do steps 1 and 2 once, on a node that has internet access. Then do step 3 for each run.
+Steps 1 and 2 are to be completed once or upon an update to the tool's version requirments. There will be a warning if the images or weights are missing, and the pipeline will stop before any task starts.
 
 ```bash
-# 1. Get the images: download the published images and convert them to .sif files (7-9 GB per backend)
+# 1. Get the images: download the published images and convert them to .sif files.
 scripts/setup_containers.sh --backends boltz,chai1 --image-dir /shared/abcfold/images
 
 # 2. Download the model weights into a shared folder (needs a GPU for --warmup)
@@ -258,7 +258,7 @@ nextflow run main.nf -profile apptainer,slurm \
     --image_dir /shared/abcfold/images --weights_dir /shared/abcfold/weights \
     --outdir results --gpu_cluster_options '--gres=gpu:1'
 
-# 4. See the results: results/<name>/index.html (see "See the results on a cluster")
+# 4. See the results: results/<name>/index.html
 ```
 
 The sections below give the details of each step.
@@ -267,7 +267,7 @@ The sections below give the details of each step.
 
 The pipeline never builds or downloads an image. Get the images once, before the first run, with `scripts/setup_containers.sh`. If an image is missing, the pipeline stops before any task starts and tells you to run the script.
 
-On every push that changes the code in the images, GitHub Actions (`.github/workflows/containers.yml`) builds one Docker image per backend and publishes it to the GitHub Container Registry. The tags are `sha-<commit>`, the branch name, and, from `main` and from releases, the version and `latest`. The script downloads these images and converts them to Apptainer/Singularity `.sif` files. The name of each file is `abcfold-<backend>.sif`:
+
 
 ```bash
 # Download the published images and convert them (default; tag = the version of this checkout)
@@ -343,20 +343,6 @@ Most `abcfold` options are parameters with the same name: `--mmseqs2` (default o
 
 AlphaFold3 needs your licensed weights (`--model_params`, `--database_dir`). There is no ABCFold image for it. Give `--alphafold3_image` (an image with abcfold and AlphaFold3), or leave it out, and the AF3 task runs `abcfold` on the host. Without `--mmseqs2`, the other backends wait for AlphaFold3 and use its MSA, as `abcfold` does.
 
-### 3. See the results on a cluster
-
-The pipeline never starts a web server. Each input gets `<outdir>/<name>/index.html`. To see the page:
-
-- **Serve it on the cluster, view it on your computer.** On the login node, run:
-  ```bash
-  abcfold serve results/<name> --port 8000 --no_browser      # listens on 127.0.0.1 only
-  ```
-  Then, on your own computer, run:
-  ```bash
-  ssh -L 8000:localhost:8000 <you>@<cluster-login-node>
-  ```
-  and open http://localhost:8000/index.html.
-- **Copy it.** Copy `results/<name>` to your computer and run `python open_output.py` in that folder.
 
 ### Resources
 
