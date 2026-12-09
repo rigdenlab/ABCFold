@@ -22,9 +22,8 @@ from abcfold.argparse_utils import (alphafold_argparse_util,
 from abcfold.output.utils import verify_config_file
 from abcfold.scripts.abc_script_utils import make_dir, setup_logger
 from abcfold.stages import (PLOTS_DIR, PREPARED_DIR, TEMPLATE_HITS,
-                            collect_outputs,
-                            load_prepared, predict, prepare, report,
-                            selected_backends, serve)
+                            collect_outputs, load_prepared, predict, prepare,
+                            report, selected_backends, serve)
 
 logger = setup_logger()
 

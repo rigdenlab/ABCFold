@@ -48,5 +48,6 @@ def test_native_env_runs_on_path():
     env = NativeEnv("x")
     out = env.run(["python", "-c", "import sys; print(sys.executable)"],
                   capture_output=True)
+    assert out is not None
     assert out.strip() == sys.executable
     assert env.which("python") or env.which("python3")

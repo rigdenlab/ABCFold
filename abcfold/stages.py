@@ -20,7 +20,7 @@ import sys
 import webbrowser
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from abcfold.html.html_utils import (PORT, NoCacheHTTPRequestHandler,
                                      get_all_cif_files, get_model_data,
@@ -510,7 +510,7 @@ def report(
                 pae = run_output.output[seed][idx]["af3_pae"]
                 if id(model) in gap_indices:
                     plddt = insert_none_by_minus_one(gap_indices[id(model)], plddt)
-                kwargs = {"affinity_scores": affinity_scores}
+                kwargs: Dict[str, Any] = {"affinity_scores": affinity_scores}
                 if backend.uses_ligand_chain:
                     kwargs["ligand_chain"] = ligand_chain
                 combined_models.append(
@@ -529,7 +529,7 @@ def report(
     # Make the output directory for the models
     prefixes = {b.label: b.model_prefix for b in BACKENDS.values()}
     os.makedirs(output_dir.joinpath("output_models"), exist_ok=True)
-    output_models = []
+    output_models: List[Union[str, Path]] = []
     for model in combined_models:
         cif_file = output_dir.joinpath(model["model_path"])
         output_name = (

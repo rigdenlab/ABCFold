@@ -9,6 +9,7 @@ jinja2
 
 # Development dependencies
 pre-commit
+nox
 pytest
 pytest-cov
 flake8

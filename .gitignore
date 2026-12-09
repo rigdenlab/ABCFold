@@ -23,3 +23,6 @@ work/
 .nf-test/
 .nf-test.log
 containers/images/
+
+# nox
+.nox/

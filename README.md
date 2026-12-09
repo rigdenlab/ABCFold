@@ -54,6 +54,16 @@ python -m pip install -r requirements-dev.txt
 python -m pre_commit install
 ```
 
+The developer tasks are [nox](https://nox.thea.codes) sessions (`noxfile.py`). Each session makes its own virtual environment (with uv if it is installed):
+
+```bash
+nox -s chores      # fix the imports, ruff errors and whitespace, then flake8, mypy and nextflow lint
+nox -s precommit   # the pre-commit hooks that GitHub Actions runs
+nox -s tests       # pre-commit + pytest + nextflow lint + nf-test (ci)
+nox -s containers -- --image-dir /path/to/images   # get the images (scripts/setup_containers.sh)
+nox -l             # all sessions
+```
+
 ## Usage
 
 ### Running ABCfold
