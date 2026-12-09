@@ -63,6 +63,17 @@ def ruff_fixes(session):
     session.run("ruff", "check", ".", "--fix")
 
 
+@nox.session(python=PYTHON_VERSION)
+def ruff_format_fixes(session):
+    """
+    Format the code with ruff format (black style, line length 88 from
+    pyproject.toml; abcfold/vendor is left out). Not in chores yet: the first
+    run changes many upstream files.
+    """
+    session.install(RUFF)
+    session.run("ruff", "format", ".")
+
+
 def run_fixing_hooks(session, *hooks):
     """Run pre-commit hooks that change files. A hook that changes a file
     exits with 1: that is a fix, not a failure."""
@@ -123,6 +134,13 @@ def precommit(session):
 def ruff_check(session):
     session.install(RUFF)
     session.run("ruff", "check", ".")
+
+
+@nox.session(python=PYTHON_VERSION)
+def ruff_format_check(session):
+    """Show the files that ruff format would change (changes nothing)."""
+    session.install(RUFF)
+    session.run("ruff", "format", ".", "--check")
 
 
 @nox.session(python=PYTHON_VERSION)
