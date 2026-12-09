@@ -1,0 +1,33 @@
+nextflow_process {
+
+    name "PREPARE: real abcfold prepare (no MSA server, no GPU)"
+    script "nextflow/modules/prepare.nf"
+    process "PREPARE"
+    config "tests/nextflow/ci.config"
+    tag "ci"
+    tag "prepare"
+
+    test("Without MMseqs2: one prepared JSON and an empty template-hits file") {
+        when {
+            params {
+                mmseqs2 = false
+            }
+            process {
+                """
+                input[0] = channel.of(tuple('ubiquitin', file("${projectDir}/nextflow/assets/test_ubiquitin.json")))
+                input[1] = 'boltz'
+                """
+            }
+        }
+        then {
+            assert process.success
+            def prepared = process.out.prepared
+            assert prepared.size() == 1
+            def (id, run_json, hits) = prepared[0]
+            assert id == 'ubiquitin'
+            def json = new groovy.json.JsonSlurper().parse(new File(run_json.toString()))
+            assert json.sequences[0].protein.sequence.startsWith('MQIFVKTLTG')
+            assert new File(hits.toString()).length() == 0
+        }
+    }
+}

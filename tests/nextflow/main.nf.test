@@ -1,0 +1,129 @@
+nextflow_pipeline {
+
+    name "ABCFold pipeline: channel logic (stub run: no images, no GPU)"
+    script "main.nf"
+    config "tests/nextflow/ci.config"
+    options "-stub"
+    tag "ci"
+    tag "pipeline"
+
+    test("One input: PREPARE, one PREDICT per backend, REPORT") {
+        when {
+            params {
+                input    = "${projectDir}/nextflow/assets/test_ubiquitin.json"
+                backends = 'boltz,chai1'
+                outdir   = "${outputDir}/results"
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.trace.succeeded().size() == 4
+            assert workflow.trace.failed().size() == 0
+            def page = path("${outputDir}/results/test_ubiquitin/index.html")
+            assert page.exists()
+            assert page.text.contains('backends: boltz,chai1')
+            // each backend's folder reaches the published result
+            assert path("${outputDir}/results/test_ubiquitin/boltz_test_ubiquitin/input.json").exists()
+            assert path("${outputDir}/results/test_ubiquitin/chai1_test_ubiquitin/input.json").exists()
+        }
+    }
+
+    test("A folder of inputs gives one report per input") {
+        when {
+            params {
+                input    = "${projectDir}/tests/nextflow/data/two_inputs"
+                backends = 'boltz'
+                outdir   = "${outputDir}/results"
+            }
+        }
+        then {
+            assert workflow.success
+            // 2 x (PREPARE + PREDICT + REPORT)
+            assert workflow.trace.succeeded().size() == 6
+            assert path("${outputDir}/results/ubiquitin_a/index.html").exists()
+            assert path("${outputDir}/results/ubiquitin_b/index.html").exists()
+        }
+    }
+
+    test("A backend that fails is left out; the report still runs") {
+        when {
+            params {
+                input              = "${projectDir}/nextflow/assets/test_ubiquitin.json"
+                backends           = 'boltz,chai1'
+                stub_fail_backends = 'chai1'
+                outdir             = "${outputDir}/results"
+            }
+        }
+        then {
+            assert workflow.success
+            // chai1: first try + one retry, then ignored
+            assert workflow.trace.failed().size() == 2
+            def page = path("${outputDir}/results/test_ubiquitin/index.html")
+            assert page.exists()
+            assert page.text.contains('backends: boltz<')
+            assert !path("${outputDir}/results/test_ubiquitin/chai1_test_ubiquitin").exists()
+        }
+    }
+
+    test("AlphaFold3 without MMseqs2: the other backends use the AlphaFold3 MSA") {
+        when {
+            params {
+                input    = "${projectDir}/nextflow/assets/test_ubiquitin.json"
+                backends = 'alphafold3,boltz'
+                mmseqs2  = false
+                outdir   = "${outputDir}/results"
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.trace.succeeded().size() == 4
+            // the Boltz task got the JSON that the AlphaFold3 task wrote
+            def boltz_in = path("${outputDir}/results/test_ubiquitin/boltz_test_ubiquitin/input.json")
+            assert boltz_in.text.contains('stub_from')
+            assert path("${outputDir}/results/test_ubiquitin/index.html").text.contains('backends: alphafold3,boltz')
+        }
+    }
+
+    test("AlphaFold3 with MMseqs2: the other backends use the prepared JSON") {
+        when {
+            params {
+                input    = "${projectDir}/nextflow/assets/test_ubiquitin.json"
+                backends = 'alphafold3,boltz'
+                mmseqs2  = true
+                outdir   = "${outputDir}/results"
+            }
+        }
+        then {
+            assert workflow.success
+            def boltz_in = path("${outputDir}/results/test_ubiquitin/boltz_test_ubiquitin/input.json")
+            assert !boltz_in.text.contains('stub_from')
+        }
+    }
+
+    test("An unknown backend stops the run") {
+        when {
+            params {
+                input    = "${projectDir}/nextflow/assets/test_ubiquitin.json"
+                backends = 'boltz,notabackend'
+                outdir   = "${outputDir}/results"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).join('\n').contains('Unknown backend(s): notabackend')
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
+    test("No input stops the run") {
+        when {
+            params {
+                outdir = "${outputDir}/results"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).join('\n').contains('Give the input with --input')
+        }
+    }
+}

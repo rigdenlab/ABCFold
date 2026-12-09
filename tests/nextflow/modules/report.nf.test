@@ -1,0 +1,48 @@
+nextflow_process {
+
+    name "REPORT: real abcfold report on saved backend outputs (no GPU)"
+    script "nextflow/modules/report.nf"
+    process "REPORT"
+    config "tests/nextflow/ci.config"
+    tag "ci"
+    tag "report"
+
+    test("Boltz + Protenix outputs make one page; a backend with no output is skipped") {
+        when {
+            params {
+                outdir = "${outputDir}/results"
+            }
+            process {
+                """
+                // Each PREDICT task emits a folder named "out" (one per backend)
+                def data = file("${projectDir}/tests/test_data")
+                def boltz = file("${outputDir}/fixture/boltz/out")
+                def protenix = file("${outputDir}/fixture/protenix/out")
+                boltz.mkdirs()
+                protenix.mkdirs()
+                data.resolve('boltz_6BJ9_seed-1').copyTo(boltz.resolve('boltz_results_6BJ9_seed-1'))
+                data.resolve('protenix_6BJ9_seed-1').copyTo(protenix.resolve('protenix_results_6BJ9_seed-1'))
+                // chai1 was asked for but has no folder (its task failed)
+                input[0] = channel.of(tuple(
+                    '6BJ9',
+                    ['boltz', 'protenix', 'chai1'],
+                    [boltz, protenix],
+                    data.resolve('alphafold3_6BJ9/6bj9_data.json'),
+                ))
+                """
+            }
+        }
+        then {
+            assert process.success
+            def result = path("${outputDir}/results/6BJ9")
+            def page = result.resolve('index.html')
+            assert page.exists()
+            assert page.text.contains('Boltz and Protenix')
+            assert result.resolve('open_output.py').exists()
+            def models = result.resolve('output_models').toFile().list().toList()
+            assert models.any { m -> m.startsWith('boltz_model_') && m.endsWith('.cif') }
+            assert models.any { m -> m.startsWith('protenix_model_') && m.endsWith('.cif') }
+            assert !models.any { m -> m.startsWith('chai') }
+        }
+    }
+}

@@ -20,4 +20,12 @@ process PREPARE {
     # Always emit the template-hits file; empty means "no hits"
     [ -f prepare/prepared/all_chains.m8 ] || : > prepare/prepared/all_chains.m8
     """
+
+    stub:
+    // -stub runs (tests): no abcfold, no image; pass the input on unchanged
+    """
+    mkdir -p prepare/prepared
+    cp ${input_json} prepare/prepared/${input_json.name}
+    : > prepare/prepared/all_chains.m8
+    """
 }

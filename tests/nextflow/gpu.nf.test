@@ -1,0 +1,68 @@
+nextflow_pipeline {
+
+    name "ABCFold pipeline: full run in the Apptainer images on a GPU (ubiquitin)"
+    script "main.nf"
+    profile "test"
+    tag "gpu"
+
+    // Settings come from environment variables (see tests/nextflow/README.md):
+    //   ABCFOLD_IMAGE_DIR      folder with abcfold-<name>.sif (setup_containers.sh)
+    //   ABCFOLD_WEIGHTS_DIR    shared weights folder
+    //   ABCFOLD_TEST_BACKENDS  comma list (default: boltz)
+    //   ABCFOLD_TEST_CONFIG    optional abcfold config.ini
+    //   ABCFOLD_MIN_PLDDT      lowest mean pLDDT that passes (default: 70)
+
+    test("Each backend makes a confident ubiquitin model and the report has it") {
+        when {
+            params {
+                backends       = System.getenv('ABCFOLD_TEST_BACKENDS') ?: 'boltz'
+                image_dir      = System.getenv('ABCFOLD_IMAGE_DIR') ?: "${projectDir}/containers/images"
+                weights_dir    = System.getenv('ABCFOLD_WEIGHTS_DIR')
+                abcfold_config = System.getenv('ABCFOLD_TEST_CONFIG')
+                max_memory     = System.getenv('ABCFOLD_MAX_MEMORY') ?: '60 GB'
+                max_cpus       = 8
+                max_time       = '6h'
+                outdir         = "${outputDir}/results"
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.trace.failed().size() == 0
+
+            def result = new File("${outputDir}/results/test_ubiquitin")
+            assert new File(result, 'index.html').exists()
+
+            def minPlddt = (System.getenv('ABCFOLD_MIN_PLDDT') ?: '70') as double
+            // model file prefixes in output_models/ (abcfold/stages.py BACKENDS)
+            def prefixes = [boltz: 'boltz', chai1: 'chai', protenix: 'protenix',
+                            openfold3: 'openfold', rosettafold3: 'rosettafold',
+                            intellifold: 'intellifold', opendde: 'opendde',
+                            esmfold2: 'esmfold2']
+            def backends = (System.getenv('ABCFOLD_TEST_BACKENDS') ?: 'boltz').tokenize(', ')
+            def models = new File(result, 'output_models').listFiles().findAll { f -> f.name.endsWith('.cif') }
+
+            // Mean pLDDT = mean B-factor of the atoms in the mmCIF file
+            def meanPlddt = { File cif ->
+                def cols = []
+                def values = []
+                cif.eachLine { line ->
+                    if (line.startsWith('_atom_site.')) {
+                        cols << line.trim()
+                    } else if (line.startsWith('ATOM') || line.startsWith('HETATM')) {
+                        values << (line.trim().split(/\s+/)[cols.indexOf('_atom_site.B_iso_or_equiv')] as double)
+                    }
+                }
+                def mean = values.sum() / values.size()
+                mean <= 1.0 ? mean * 100 : mean   // some backends write 0-1
+            }
+
+            backends.findAll { b -> b != 'alphafold3' }.each { b ->
+                def mine = models.findAll { f -> f.name.startsWith("${prefixes[b]}_model_") }
+                assert mine : "no ${b} model in ${result}/output_models"
+                def best = mine.collect { f -> meanPlddt(f) }.max()
+                println "${b}: mean pLDDT ${String.format('%.1f', best)}"
+                assert best >= minPlddt : "${b}: mean pLDDT ${best} < ${minPlddt}"
+            }
+        }
+    }
+}

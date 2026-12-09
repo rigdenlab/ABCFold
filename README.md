@@ -226,20 +226,30 @@ PREPARE (core image)   check the input, MMseqs2 MSA, templates
 
 The pipeline uses the same steps as the `abcfold` command (`abcfold prepare`, `abcfold predict`, `abcfold report`), so the results are the same. If a backend fails, the report still shows the backends that worked.
 
-### 1. Get the images
+### 1. Get the images (a separate step)
 
-`scripts/setup_containers.sh` puts one image per backend in an image folder. The name of each image is `abcfold-<backend>.sif`. There are three ways to get an image:
+The pipeline never builds or downloads an image. Get the images once, before the first run, with `scripts/setup_containers.sh`. If an image is missing, the pipeline stops before any task starts and tells you to run the script.
+
+On every push that changes the code in the images, GitHub Actions (`.github/workflows/containers.yml`) builds one Docker image per backend and publishes it to the GitHub Container Registry. The tags are `sha-<commit>`, the branch name, and, from `main` and from releases, the version and `latest`. The script downloads these images and converts them to Apptainer/Singularity `.sif` files. The name of each file is `abcfold-<backend>.sif`:
 
 ```bash
-# Download the published images (GitHub Container Registry)
-scripts/setup_containers.sh --mode pull  --backends boltz,chai1 --image-dir /shared/abcfold/images
+# Download the published images and convert them (default; tag = the version of this checkout)
+scripts/setup_containers.sh --backends boltz,chai1 --image-dir /shared/abcfold/images
+
+# Another tag: a commit or a branch
+scripts/setup_containers.sh --backends boltz,chai1 --tag sha-1a2b3c4 --image-dir /shared/abcfold/images
 
 # Build them here from containers/abcfold.def (Apptainer --fakeroot, no Docker needed)
 scripts/setup_containers.sh --mode build --backends boltz,chai1 --image-dir /shared/abcfold/images
 
 # Use an image you already have (it must contain abcfold)
 scripts/setup_containers.sh --mode link  --link boltz=/data/sif/my_boltz.sif --image-dir /shared/abcfold/images
+
+# Only check the images in the folder
+scripts/setup_containers.sh --mode verify --backends all --image-dir /shared/abcfold/images
 ```
+
+The script checks each new image: `abcfold` starts, and the backend's env is in the image and runs. This check needs no GPU, weights or internet.
 
 The script always adds the `core` image (for PREPARE and REPORT). To give one backend a different image, use a parameter, for example `--boltz_image /path/to/boltz.sif`.
 
@@ -291,6 +301,21 @@ The pipeline never starts a web server. Each input gets `<outdir>/<name>/index.h
   ```
   and open http://localhost:8000/index.html.
 - **Copy it.** Copy `results/<name>` to your computer and run `python open_output.py` in that folder.
+
+### Resources
+
+Each task asks for a fixed amount of CPU and memory (`nextflow/conf/base.config`). A GPU task that fails is tried again once with more memory. `--max_memory`, `--max_cpus` and `--max_time` are upper limits for every task. With `-profile local`, the default memory and CPU limits are the size of the computer.
+
+### Tests
+
+The Nextflow tests use [nf-test](https://www.nf-test.com). See `tests/nextflow/README.md`.
+
+```bash
+nf-test test --tag ci     # no GPU and no images: stub runs of the whole pipeline + the PREPARE and REPORT modules
+nf-test test --tag gpu    # the whole pipeline in the images on a GPU (ubiquitin; checks the pLDDT)
+```
+
+GitHub Actions runs the `ci` tests on every push (`.github/workflows/nextflow.yml`).
 
 ### The stage commands
 

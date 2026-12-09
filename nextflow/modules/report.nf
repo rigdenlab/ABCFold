@@ -23,4 +23,12 @@ process REPORT {
     ${params.abcfold_cmd} report ${run_json} ${id} \\
         ${backendFlags(backends)} ${commonFlags()} --no_server ${self_contained}
     """
+
+    stub:
+    // -stub runs (tests): collect the folders and list the backends
+    """
+    mkdir -p ${id}
+    for d in pred_*/out; do cp -rL "\$d"/. ${id}/; done
+    echo '<html><body>backends: ${backends.sort(false).join(',')}</body></html>' > ${id}/index.html
+    """
 }

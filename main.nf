@@ -14,6 +14,7 @@ include { PREPARE }                  from './nextflow/modules/prepare'
 include { PREDICT }                  from './nextflow/modules/predict'
 include { PREDICT as PREDICT_AF3 }   from './nextflow/modules/predict'
 include { REPORT }                   from './nextflow/modules/report'
+include { imageFor; reportImage; coreImage } from './nextflow/modules/common'
 
 workflow {
     def all_backends = ['alphafold3', 'boltz', 'chai1', 'protenix', 'openfold3',
@@ -25,6 +26,20 @@ workflow {
     def unknown = backends - all_backends
     if (unknown) {
         error "Unknown backend(s): ${unknown.join(', ')}. Use: ${all_backends.join(', ')}"
+    }
+
+    // The images come from scripts/setup_containers.sh, a separate step: the
+    // pipeline never builds or pulls them. Stop before any task if one is
+    // missing (a registry URI such as docker://... is not checked).
+    if (workflow.containerEngine && !workflow.stubRun) {
+        def images = [coreImage(), reportImage()] + backends.collect { name -> imageFor(name) }
+        def missing = images.findAll { img -> img && !img.toString().contains('://') && !file(img).exists() }.unique()
+        if (missing) {
+            error "Missing container image(s):\n  ${missing.join('\n  ')}\n" +
+                "Get them first (a separate step), for example:\n" +
+                "  scripts/setup_containers.sh --backends ${backends.join(',')} --image-dir ${params.image_dir}\n" +
+                "or give the image folder with --image_dir."
+        }
     }
 
     // Apptainer can only bind a folder that exists: make it before any task

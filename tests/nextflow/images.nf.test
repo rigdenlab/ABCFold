@@ -1,0 +1,52 @@
+nextflow_pipeline {
+
+    name "ABCFold pipeline: missing images stop the run before any task"
+    script "main.nf"
+    config "tests/nextflow/images.config"
+    tag "ci"
+    tag "pipeline"
+
+    test("No images in --image_dir: the error names each image and the setup script") {
+        when {
+            params {
+                input     = "${projectDir}/nextflow/assets/test_ubiquitin.json"
+                backends  = 'boltz,chai1'
+                image_dir = "${outputDir}/no_images"
+                outdir    = "${outputDir}/results"
+            }
+        }
+        then {
+            def log = (workflow.stdout + workflow.stderr).join('\n')
+            assert workflow.failed
+            assert workflow.trace.tasks().size() == 0
+            assert log.contains('Missing container image(s)')
+            assert log.contains('abcfold-core.sif')
+            assert log.contains('abcfold-boltz.sif')
+            assert log.contains('abcfold-chai1.sif')
+            assert log.contains('scripts/setup_containers.sh')
+        }
+    }
+
+    test("A per-backend image path wins; AlphaFold3 needs no image") {
+        when {
+            // an existing (empty) file is enough: the check only looks for the file
+            new File("${outputDir}/own").mkdirs()
+            new File("${outputDir}/own/my_boltz.sif").text = ''
+            params {
+                input       = "${projectDir}/nextflow/assets/test_ubiquitin.json"
+                backends    = 'alphafold3,boltz'
+                image_dir   = "${outputDir}/no_images"
+                boltz_image = "${outputDir}/own/my_boltz.sif"
+                outdir      = "${outputDir}/results"
+            }
+        }
+        then {
+            def log = (workflow.stdout + workflow.stderr).join('\n')
+            assert workflow.failed
+            assert log.contains('abcfold-core.sif')
+            assert !log.contains('my_boltz.sif')
+            assert !log.contains('abcfold-boltz.sif')
+            assert !log.contains('abcfold-alphafold3.sif')
+        }
+    }
+}

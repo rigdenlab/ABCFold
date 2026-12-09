@@ -16,3 +16,10 @@ build/
 # pip packages
 dist/
 *.egg-info/
+
+# Nextflow / nf-test
+.nextflow*
+work/
+.nf-test/
+.nf-test.log
+containers/images/
