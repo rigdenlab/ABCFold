@@ -2,9 +2,12 @@
 Developer tasks for ABCFold (https://nox.thea.codes).
 
     nox -s chores        fix the formatting, then run the checks that cannot fix
-    nox -s precommit     the same pre-commit hooks that GitHub Actions runs
-    nox -s tests         pre-commit + pytest + nextflow lint + nf-test (ci)
+    nox -s lint          all the checks, without changes (as GitHub Actions)
+    nox -s tests         lint + nextflow lint + pytest + nf-test (ci)
     nox -l               list all sessions
+
+The git pre-commit hooks (.pre-commit-config.yaml) run these sessions, so a
+commit, `nox` and GitHub Actions all use the same tools at the same versions.
 
 Install nox with `pip install nox` (or `uv tool install nox`). Sessions use uv
 to make their virtual environments if it is installed, and virtualenv if not.
@@ -12,6 +15,8 @@ to make their virtual environments if it is installed, and virtualenv if not.
 
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import nox
@@ -21,9 +26,9 @@ PACKAGE_NAME = "abcfold"
 
 
 def get_python_version():
-    """The runner's Python in GitHub Actions, else .python-version, else 3.11."""
-    if "GITHUB_ACTIONS" in os.environ and "Python_ROOT_DIR" in os.environ:
-        return Path(os.environ["Python_ROOT_DIR"]).parent.name
+    """The Python that runs nox in GitHub Actions, else .python-version, else 3.11."""
+    if "GITHUB_ACTIONS" in os.environ:
+        return f"{sys.version_info.major}.{sys.version_info.minor}"
     version_file = ROOT / ".python-version"
     if version_file.exists():
         return version_file.read_text().strip()
@@ -32,10 +37,15 @@ def get_python_version():
 
 PYTHON_VERSION = get_python_version()
 
-# The same version as the ruff hook in .pre-commit-config.yaml, so that a fix
-# here gives the result that the pre-commit check in CI expects. (The hook
-# itself only checks: it has no --fix.)
+# Tool versions (the versions of the earlier pre-commit hooks)
 RUFF = "ruff==0.8.1"
+ISORT = "isort==5.12.0"
+FLAKE8 = "flake8==3.9.2"
+MYPY = ["mypy==1.1.1", "types-requests"]
+PRE_COMMIT_HOOKS = "pre-commit-hooks==4.0.1"  # whitespace and YAML tools
+
+# Bundled third-party code is kept unmodified: no tool checks or changes it
+EXCLUDE = "abcfold/vendor/"
 
 # Files that `nextflow lint` checks (the same list as .github/workflows/nextflow.yml)
 NEXTFLOW_FILES = ["main.nf", "nextflow/modules", "nextflow.config", "nextflow/conf"]
@@ -51,6 +61,25 @@ def install_dev(session):
     session.install("-e", ".")
 
 
+def tracked(*patterns):
+    """The files in git that match the patterns, without abcfold/vendor/."""
+    out = subprocess.run(
+        ["git", "ls-files", "--", *patterns],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout
+    return [f for f in out.splitlines() if f and not f.startswith(EXCLUDE)]
+
+
+def text_files():
+    """The text files in git (a file with a NUL byte is binary)."""
+    files = []
+    for name in tracked():
+        path = ROOT / name
+        if path.is_file() and not path.is_symlink() and b"\0" not in path.read_bytes():
+            files.append(name)
+    return files
+
+
 #
 # Formatting / chores
 #
@@ -58,53 +87,51 @@ def install_dev(session):
 
 @nox.session(python=PYTHON_VERSION)
 def ruff_fixes(session):
-    """Fix what ruff can fix (rules from pyproject.toml; abcfold/vendor is left out)."""
+    """Fix what ruff can fix (rules from pyproject.toml)."""
     session.install(RUFF)
-    session.run("ruff", "check", ".", "--fix")
+    session.run("ruff", "check", "--fix", *tracked("*.py"))
 
 
 @nox.session(python=PYTHON_VERSION)
 def ruff_format_fixes(session):
     """
     Format the code with ruff format (black style, line length 88 from
-    pyproject.toml; abcfold/vendor is left out). Not in chores yet: the first
-    run changes many upstream files.
+    pyproject.toml). Not in chores yet: the first run changes many upstream
+    files.
     """
     session.install(RUFF)
-    session.run("ruff", "format", ".")
-
-
-def run_fixing_hooks(session, *hooks):
-    """Run pre-commit hooks that change files. A hook that changes a file
-    exits with 1: that is a fix, not a failure."""
-    session.install("pre-commit")
-    for hook in hooks:
-        session.run("pre-commit", "run", hook, "--all-files", success_codes=[0, 1])
+    session.run("ruff", "format", *tracked("*.py"))
 
 
 @nox.session(python=PYTHON_VERSION)
 def isort_fixes(session):
-    """Sort the imports (the isort hook from .pre-commit-config.yaml)."""
-    run_fixing_hooks(session, "isort")
+    """Sort the imports."""
+    session.install(ISORT)
+    session.run("isort", *tracked("*.py"))
 
 
 @nox.session(python=PYTHON_VERSION)
 def whitespace_fixes(session):
-    """Remove trailing whitespace and add the last newline (pre-commit hooks)."""
-    run_fixing_hooks(session, "trailing-whitespace", "end-of-file-fixer")
+    """Remove trailing whitespace and give each file one last newline."""
+    session.install(PRE_COMMIT_HOOKS)
+    files = text_files()
+    # These tools exit with 1 when they change a file: a fix, not a failure
+    session.run("trailing-whitespace-fixer", *files, success_codes=[0, 1])
+    session.run("end-of-file-fixer", *files, success_codes=[0, 1])
 
 
 @nox.session(python=PYTHON_VERSION)
 def chores(session):
     """
     Fix the imports, ruff errors and whitespace, then run the checks that
-    cannot fix (flake8, mypy and nextflow lint).
+    cannot fix (flake8, mypy, YAML and nextflow lint).
     """
     session.notify("isort_fixes")
     session.notify("ruff_fixes")
     session.notify("whitespace_fixes")
     session.notify("flake8_check")
     session.notify("mypy_check")
+    session.notify("yaml_check")
     session.notify("nextflow_check")
 
 
@@ -116,6 +143,7 @@ def github_actions_chores(session):
     session.notify("whitespace_fixes")
     session.notify("flake8_check")
     session.notify("mypy_check")
+    session.notify("yaml_check")
 
 
 #
@@ -124,41 +152,79 @@ def github_actions_chores(session):
 
 
 @nox.session(python=PYTHON_VERSION)
+def lint(session):
+    """All the checks that change nothing (no nextflow lint: see nextflow_check)."""
+    session.notify("whitespace_check")
+    session.notify("yaml_check")
+    session.notify("flake8_check")
+    session.notify("ruff_check")
+    session.notify("mypy_check")
+    session.notify("isort_check")
+
+
+@nox.session(python=PYTHON_VERSION)
 def precommit(session):
-    """All the pre-commit hooks on all files, as GitHub Actions runs them."""
+    """The git pre-commit hooks on all files (they run the sessions here)."""
     session.install("pre-commit")
     session.run("pre-commit", "run", "--all-files")
+
+
+@nox.session(python=False)
+def whitespace_check(session):
+    """Find trailing whitespace and files without one last newline."""
+    bad = []
+    for name in text_files():
+        data = (ROOT / name).read_bytes()
+        if not data:
+            continue
+        lines = data.split(b"\n")
+        for number, line in enumerate(lines, start=1):
+            if line.rstrip(b"\r") != line.rstrip():
+                bad.append(f"{name}:{number}: trailing whitespace")
+        if not data.endswith(b"\n") or data.endswith(b"\n\n"):
+            bad.append(f"{name}: needs exactly one newline at the end")
+    if bad:
+        session.error("\n".join(bad) + "\nFix with: nox -s whitespace_fixes")
+
+
+@nox.session(python=PYTHON_VERSION)
+def yaml_check(session):
+    session.install(PRE_COMMIT_HOOKS)
+    session.run("check-yaml", *tracked("*.yaml", "*.yml"))
 
 
 @nox.session(python=PYTHON_VERSION)
 def ruff_check(session):
     session.install(RUFF)
-    session.run("ruff", "check", ".")
+    session.run("ruff", "check", *tracked("*.py"))
 
 
 @nox.session(python=PYTHON_VERSION)
 def ruff_format_check(session):
     """Show the files that ruff format would change (changes nothing)."""
     session.install(RUFF)
-    session.run("ruff", "format", ".", "--check")
+    session.run("ruff", "format", "--check", *tracked("*.py"))
 
 
 @nox.session(python=PYTHON_VERSION)
 def flake8_check(session):
-    session.install("pre-commit")
-    session.run("pre-commit", "run", "flake8", "--all-files")
+    session.install(FLAKE8)
+    session.run("flake8", "--max-line-length=88", *tracked("*.py"))
 
 
 @nox.session(python=PYTHON_VERSION)
 def isort_check(session):
-    session.install("pre-commit")
-    session.run("pre-commit", "run", "isort", "--all-files")
+    session.install(ISORT)
+    session.run("isort", "--check-only", "--diff", *tracked("*.py"))
 
 
 @nox.session(python=PYTHON_VERSION)
 def mypy_check(session):
-    session.install("pre-commit")
-    session.run("pre-commit", "run", "mypy", "--all-files")
+    session.install(*MYPY)
+    session.run(
+        "mypy", "--ignore-missing-imports", "--check-untyped-defs",
+        "--scripts-are-modules", *tracked("*.py"),
+    )
 
 
 @nox.session(python=False)
@@ -175,7 +241,7 @@ def nextflow_check(session):
 @nox.session(python=PYTHON_VERSION)
 def tests(session):
     """Everything that needs no GPU and no images."""
-    session.notify("precommit")
+    session.notify("lint")
     session.notify("nextflow_check")
     session.notify("pytest")
     session.notify("nftest")

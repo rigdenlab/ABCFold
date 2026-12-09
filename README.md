@@ -54,12 +54,12 @@ python -m pip install -r requirements-dev.txt
 python -m pre_commit install
 ```
 
-The developer tasks are [nox](https://nox.thea.codes) sessions (`noxfile.py`). Each session makes its own virtual environment (with uv if it is installed):
+The developer tasks are [nox](https://nox.thea.codes) sessions (`noxfile.py`). Each session makes its own virtual environment (with uv if it is installed). The pre-commit hooks run these sessions, so they need `nox` on `PATH`:
 
 ```bash
-nox -s chores      # fix the imports, ruff errors and whitespace, then flake8, mypy and nextflow lint
-nox -s precommit   # the pre-commit hooks that GitHub Actions runs
-nox -s tests       # pre-commit + pytest + nextflow lint + nf-test (ci)
+nox -s chores      # fix the imports, ruff errors and whitespace, then flake8, mypy, YAML and nextflow lint
+nox -s lint        # all the checks, with no changes to files
+nox -s tests       # lint + nextflow lint + pytest + nf-test (ci)
 nox -s containers -- --image-dir /path/to/images   # get the images (scripts/setup_containers.sh)
 nox -l             # all sessions
 ```

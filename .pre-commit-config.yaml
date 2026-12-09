@@ -1,39 +1,59 @@
-# Bundled third-party code is kept unmodified
-exclude: ^abcfold/vendor/
-
+# Each hook runs a nox session from noxfile.py, so a commit, `nox` and GitHub
+# Actions all use the same tools at the same versions. Needs nox on PATH
+# (pip install nox; it is in requirements-dev.txt). The tool versions are in
+# noxfile.py. Bundled third-party code (abcfold/vendor/) is left out there.
+#
+# A hook that fixes files (isort, ruff, whitespace) stops the commit: check
+# the changes, `git add` them and commit again.
 repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.0.1
+  - repo: local
     hooks:
-      - id: trailing-whitespace
-      - id: end-of-file-fixer
+      - id: whitespace
+        name: trailing whitespace and last newline (nox -s whitespace_fixes)
+        entry: nox -s whitespace_fixes
+        language: system
+        pass_filenames: false
+
       - id: check-yaml
+        name: check YAML (nox -s yaml_check)
+        entry: nox -s yaml_check
+        language: system
+        types: [yaml]
+        pass_filenames: false
 
-  - repo: https://github.com/pycqa/flake8
-    rev: 3.9.2
-    hooks:
-      - id: flake8
-        args: ['--max-line-length=88']
-
-  - repo: https://github.com/charliermarsh/ruff-pre-commit
-    rev: v0.8.1
-    hooks:
-      - id: ruff
-        args: ['--line-length=88']
-
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.1.1
-    hooks:
-      - id: mypy
-        args: ['--ignore-missing-imports', '--check-untyped-defs']
-        additional_dependencies: ['types-requests']
-
-  - repo: https://github.com/pycqa/isort
-    rev: 5.12.0
-    hooks:
       - id: isort
-        name: isort (python)
-        exclude: |
-          (?x)^(
-              .*/migrations/.*
-          )
+        name: isort (nox -s isort_fixes)
+        entry: nox -s isort_fixes
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: ruff
+        name: ruff (nox -s ruff_fixes)
+        entry: nox -s ruff_fixes
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: flake8
+        name: flake8 (nox -s flake8_check)
+        entry: nox -s flake8_check
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: mypy
+        name: mypy (nox -s mypy_check)
+        entry: nox -s mypy_check
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      # Needs Nextflow. GitHub Actions skips it here (SKIP=nextflow-lint) and
+      # lints the pipeline in .github/workflows/nextflow.yml.
+      - id: nextflow-lint
+        name: nextflow lint (nox -s nextflow_check)
+        entry: nox -s nextflow_check
+        language: system
+        files: \.(nf|config)$
+        pass_filenames: false
