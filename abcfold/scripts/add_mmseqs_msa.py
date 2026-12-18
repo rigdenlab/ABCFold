@@ -245,7 +245,7 @@ def run_mmseqs(
     use_templates=False,
     filter=None,
     use_pairing=False,
-    host_url="https://a3m.mmseqs.com",
+    host_url="https://api.colabfold.com",
     num_templates=20
 ) -> Sequence[object]:
     submission_endpoint = "ticket/pair" if use_pairing else "ticket/msa"
