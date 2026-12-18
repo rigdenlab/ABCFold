@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # mypy: ignore-errors
 
+import configparser
 import gzip
 import json
 import logging
@@ -55,6 +56,28 @@ protein sequence. If error persists, please try again an hour later."
         super().__init__()
 
 
+DEFAULT_MMSEQS_API_URL = "https://api.colabfold.com"
+
+
+def _get_default_mmseqs_api_url() -> str:
+    """
+    Read ``mmseqs_api_url`` from ``~/.abcfold_config.ini``, falling back to
+    the bundled ``abcfold/data/config.ini`` and finally
+    ``DEFAULT_MMSEQS_API_URL``.
+
+    Returns:
+        str: MMseqs2 API base URL
+    """
+    cfg = configparser.ConfigParser()
+    default_cfg = Path(__file__).resolve().parent.parent / "data" / "config.ini"
+    user_cfg = Path.home() / ".abcfold_config.ini"
+    for path in (default_cfg, user_cfg):
+        if path.exists():
+            cfg.read(str(path))
+    url = cfg.get("APIs", "mmseqs_api_url", fallback=DEFAULT_MMSEQS_API_URL)
+    return (url or DEFAULT_MMSEQS_API_URL).strip()
+
+
 def add_msa_to_json(
     input_json,
     mmseqs_db,
@@ -67,7 +90,11 @@ def add_msa_to_json(
     input_params=None,
     output_json=None,
     to_file=True,
+    host_url=None,
 ):
+    if host_url is None:
+        host_url = _get_default_mmseqs_api_url()
+    host_url = host_url.rstrip("/")
 
     if input_params is None:
         with open(input_json, "r") as f:
@@ -104,6 +131,7 @@ def add_msa_to_json(
                             tmpdir,
                             use_templates=True,
                             num_templates=num_templates,
+                            host_url=host_url,
                         )
 
                         for i in input_id:
@@ -151,7 +179,9 @@ def add_msa_to_json(
                         a3m_lines = run_mmseqs(
                             input_sequence,
                             tmpdir,
-                            use_templates=False)
+                            use_templates=False,
+                            host_url=host_url,
+                        )
                         template_files = []
 
                 sequence["protein"]["templates"] = template_files
@@ -895,6 +925,7 @@ def main():
         args.target_id,
         output_json=args.output_json,
         to_file=True,
+        host_url=args.mmseqs_api_url,
     )
 
 

@@ -55,6 +55,12 @@ def mmseqs2_argparse_util(parser):
         This is only required if using a local installation of MMseqs2"),
     )
     parser.add_argument(
+        "--mmseqs_api_url",
+        default=None,
+        help=dedent("[optional] URL of the MMseqs2 API server \
+        (default: read from config, https://api.colabfold.com)"),
+    )
+    parser.add_argument(
         "--templates", action="store_true", help="[optional] Enable template search"
     )
     parser.add_argument(
