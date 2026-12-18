@@ -107,6 +107,15 @@ def run(args, config, defaults, config_file):
     ):
         config.set("Weights", "intellifold_weights", intellifold_weights)
         updated_config = True
+    mmseqs_api_url = getattr(args, "mmseqs_api_url", None)
+    if (
+        mmseqs_api_url is not None
+        and mmseqs_api_url != defaults.get("mmseqs_api_url")
+    ):
+        if not config.has_section("APIs"):
+            config.add_section("APIs")
+        config.set("APIs", "mmseqs_api_url", mmseqs_api_url)
+        updated_config = True
     if updated_config:
         with open(config_file, "w") as f:
             config.write(f)
@@ -158,6 +167,9 @@ def run(args, config, defaults, config_file):
                 input_params=input_params,
                 output_json=run_json,
                 to_file=True,
+                host_url=rt_config.get(
+                    "mmseqs_api_url", "https://api.colabfold.com"
+                ),
             )
         else:
             run_json = Path(args.input_json)
